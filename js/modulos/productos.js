@@ -14,11 +14,13 @@ import {
   formatoCantidad,
   formatoMiles,
   formatoPesos,
+  formatoPorcentaje,
   gananciaUnitaria,
   margenPorcentaje,
   nivelMargen,
   parsearCantidad,
-  parsearPesos
+  parsearPesos,
+  redondearCantidad
 } from "../precios.js";
 import {
   actualizarVistaPreviaMargen,
@@ -45,11 +47,6 @@ const ETIQUETA_MOVIMIENTO = {
   compra: { texto: "Compra", clase: "badge-exito" },
   "anulacion-compra": { texto: "Anul. compra", clase: "badge-aviso" }
 };
-
-function redondearCant(n) {
-  const r = Math.round((Number(n) || 0) * 1000) / 1000;
-  return r === 0 ? 0 : r;
-}
 
 function unidadTexto(prod) {
   return prod?.formaVenta === "kilo" ? "kg" : "unidades";
@@ -140,8 +137,8 @@ export function render(contenedor) {
         vistaPrevia.textContent = "";
         return;
       }
-      const sumar = modo === "bultos" ? redondearCant(cant * unidadesPorCompra) : cant;
-      const nuevoStock = redondearCant(Number(prod.stock || 0) + sumar);
+      const sumar = modo === "bultos" ? redondearCantidad(cant * unidadesPorCompra) : cant;
+      const nuevoStock = redondearCantidad(Number(prod.stock || 0) + sumar);
       if (modo === "bultos") {
         vistaPrevia.textContent = `${formatoCantidad(cant)} ${cant === 1 ? "bulto" : "bultos"} = ${formatoCantidad(sumar)} ${unidadTexto(prod)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
       } else {
@@ -201,7 +198,7 @@ export function render(contenedor) {
             inpCant.focus();
             return;
           }
-          const unidadesSumar = modo === "bultos" ? redondearCant(cant * unidadesPorCompra) : cant;
+          const unidadesSumar = modo === "bultos" ? redondearCantidad(cant * unidadesPorCompra) : cant;
           if (!esKilo && !Number.isInteger(unidadesSumar)) {
             toast("Las unidades a sumar deben resultar en un entero", "aviso");
             inpCant.focus();
@@ -281,7 +278,7 @@ export function render(contenedor) {
 
   function abrirAjustarStock(prod) {
     const esKilo = prod.formaVenta === "kilo";
-    const stockActual = redondearCant(prod.stock);
+    const stockActual = redondearCantidad(prod.stock);
     let modo = "ajuste"; // ajuste ("Conté y hay N") | merma ("Merma / regalo / roto")
 
     const filaModo = el("div", { className: "filtros-fila" });
@@ -324,7 +321,7 @@ export function render(contenedor) {
           vistaPrevia.textContent = "";
           return;
         }
-        const diff = redondearCant(val - stockActual);
+        const diff = redondearCantidad(val - stockActual);
         if (diff === 0) {
           vistaPrevia.textContent = `El stock ya es ${formatoCantidad(stockActual)} (sin cambios)`;
         } else {
@@ -341,7 +338,7 @@ export function render(contenedor) {
           vistaPrevia.textContent = "";
           return;
         }
-        const nuevoStock = redondearCant(stockActual - val);
+        const nuevoStock = redondearCantidad(stockActual - val);
         vistaPrevia.textContent = `Resta ${formatoCantidad(val)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
       }
     };
@@ -402,7 +399,7 @@ export function render(contenedor) {
               inpCantidad.focus();
               return;
             }
-            const diff = redondearCant(val - stockActual);
+            const diff = redondearCantidad(val - stockActual);
             if (diff === 0) {
               cerrar();
               toast("El stock ya coincide, sin cambios", "info");
@@ -1433,7 +1430,7 @@ export function render(contenedor) {
         if (nivel === "sin-precio") {
           badgeMargen = el("span", { className: `badge ${CLASE_MARGEN[nivel]}` }, "Sin precio");
         } else {
-          const textoMargen = mar !== null ? ` (${mar}%)` : "";
+          const textoMargen = mar !== null ? ` (${formatoPorcentaje(mar)})` : "";
           const textoGan = gan < 0
             ? `Pierde ${formatoPesos(Math.abs(gan))}${textoMargen}`
             : `Gana ${formatoPesos(gan)}${textoMargen}`;

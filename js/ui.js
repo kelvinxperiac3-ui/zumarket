@@ -2,6 +2,7 @@ import { normalizarTexto } from "./buscar.js";
 import {
   costoUnitario,
   formatoPesos,
+  formatoPorcentaje,
   gananciaUnitaria,
   margenPorcentaje,
   nivelMargen
@@ -184,7 +185,7 @@ export function actualizarVistaPreviaMargen(nodo, producto) {
       "span",
       {},
       el("strong", {}, "Margen: "),
-      mar === null ? "—" : el("span", { className: `badge ${claseBadge}` }, `${mar}%`)
+      mar === null ? "—" : el("span", { className: `badge ${claseBadge}` }, formatoPorcentaje(mar))
     )
   );
 }

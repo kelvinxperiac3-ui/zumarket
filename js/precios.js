@@ -333,6 +333,27 @@ export function totalesPorMetodo(ventas) {
  * @param {number|null|undefined} n
  * @returns {string}
  */
+/**
+ * Redondea una cantidad de stock a 3 decimales (gramos) y evita el -0.
+ * Única función de redondeo de cantidades de la app.
+ * @param {number|string|null|undefined} n
+ * @returns {number}
+ */
+export function redondearCantidad(n) {
+  const r = Math.round((Number(n) || 0) * 1000) / 1000;
+  return r === 0 ? 0 : r;
+}
+
+/**
+ * Formatea un porcentaje con coma decimal chilena, p. ej. 37.3 → "37,3%". Vacío si no hay número.
+ * @param {number|null|undefined} n
+ * @returns {string}
+ */
+export function formatoPorcentaje(n) {
+  if (n === null || n === undefined || n === "" || !Number.isFinite(Number(n))) return "";
+  return `${String(Number(n)).replace(".", ",")}%`;
+}
+
 export function formatoMiles(n) {
   if (n === null || n === undefined || n === "" || !Number.isFinite(Number(n))) {
     return "";
@@ -421,6 +442,26 @@ export function repartirFlete(lineas, flete) {
  * @param {number} unidadesPorBulto
  * @returns {number}
  */
+/**
+ * Redondea el flete por unidad a centavos para guardarlo o mostrarlo.
+ * @param {number} monto
+ * @returns {number}
+ */
+export function redondearFleteUnitario(monto) {
+  return Math.round((Number(monto) || 0) * 100) / 100;
+}
+
+/**
+ * Lo que se pagó por una línea de compra (bultos × precio por bulto), en pesos enteros.
+ * @param {{ bultos?: number, precioBulto?: number }} linea
+ * @returns {number}
+ */
+export function subtotalLineaCompra(linea) {
+  const bultos = Number(linea?.bultos) || 0;
+  const precio = Number(linea?.precioBulto) || 0;
+  return bultos > 0 && precio > 0 ? Math.round(bultos * precio) : 0;
+}
+
 export function fletePorUnidad(parteFlete, bultos, unidadesPorBulto) {
   const flete = Number(parteFlete) || 0;
   const cantBultos = Number(bultos) || 0;
@@ -501,11 +542,7 @@ export function totalesCompra(lineas, flete = 0) {
   const lista = Array.isArray(lineas) ? lineas : [];
   let totalProductos = 0;
   for (const l of lista) {
-    const bultos = Number(l?.bultos) || 0;
-    const precio = Number(l?.precioBulto) || 0;
-    if (bultos > 0 && precio > 0) {
-      totalProductos += Math.round(bultos * precio);
-    }
+    totalProductos += subtotalLineaCompra(l);
   }
   const fleteEntero = Math.max(0, Math.round(Number(flete) || 0));
   return {

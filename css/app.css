@@ -152,7 +152,7 @@ input[type="checkbox"] {
   font-size: 0.85rem;
   padding: 2px 10px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.28);
 }
 
 .contenido-principal {

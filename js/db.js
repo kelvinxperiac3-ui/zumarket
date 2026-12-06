@@ -7,6 +7,8 @@ import {
   costoUnitarioVenta,
   fletePorUnidad as calcularFletePorUnidad,
   productoDespuesDeCompra,
+  redondearCantidad,
+  redondearFleteUnitario,
   repartirFlete
 } from "./precios.js";
 import { validarRespaldo } from "./respaldo.js";
@@ -201,11 +203,6 @@ export function guardarLote(entradas) {
  */
 export function guardarVarios(tabla, registros) {
   return guardarLote([{ tabla, registros }]);
-}
-
-function redondearCantidad(n) {
-  const r = Math.round((Number(n) || 0) * 1000) / 1000;
-  return r === 0 ? 0 : r;
 }
 
 function generarIdMovimiento(sufijo = "") {
@@ -582,7 +579,7 @@ export function registrarCompra(compra) {
           linea.fletePorUnidad !== undefined && linea.fletePorUnidad !== null
             ? Number(linea.fletePorUnidad) || 0
             : calcularFletePorUnidad(partesFlete[indice], bultos, unidadesPorBulto);
-        const fletePorUnidadGuardado = Math.round(fleteExacto * 100) / 100;
+        const fletePorUnidadGuardado = redondearFleteUnitario(fleteExacto);
 
         const lineaNormalizada = {
           ...linea,

@@ -7,13 +7,17 @@ import {
   formatoCantidad,
   formatoMiles,
   formatoPesos,
+  formatoPorcentaje,
   gananciaUnitaria,
   margenPorcentaje,
   nivelMargen,
   parsearCantidad,
   parsearPesos,
   productoDespuesDeCompra,
+  redondearCantidad,
+  redondearFleteUnitario,
   repartirFlete,
+  subtotalLineaCompra,
   totalesCompra
 } from "../precios.js";
 import {
@@ -33,11 +37,6 @@ import {
 } from "../ui.js";
 
 const CLAVE_BORRADOR = "zumarket-compra-borrador";
-
-function redondear3(n) {
-  const r = Math.round((Number(n) || 0) * 1000) / 1000;
-  return r === 0 ? 0 : r;
-}
 
 function formatoFechaCorta(iso) {
   const f = new Date(iso);
@@ -61,7 +60,7 @@ function fechaParaGuardar(fechaStr) {
 function formatoFleteUnit(monto) {
   const val = Number(monto) || 0;
   if (val <= 0) return "$0";
-  const r = Math.round(val * 100) / 100;
+  const r = redondearFleteUnitario(val);
   return Number.isInteger(r) ? formatoPesos(r) : `$${String(r).replace(".", ",")}`;
 }
 
@@ -180,7 +179,7 @@ export function render(contenedor) {
             el(
               "span",
               { style: "font-weight:700;white-space:nowrap;" },
-              formatoPesos(Math.round((Number(l.bultos) || 0) * (Number(l.precioBulto) || 0)))
+              formatoPesos(subtotalLineaCompra(l))
             )
           ),
           el(
@@ -554,7 +553,7 @@ export function render(contenedor) {
         return;
       }
 
-      const sumaStock = redondear3(item.bultos * item.unidadesPorBulto);
+      const sumaStock = redondearCantidad(item.bultos * item.unidadesPorBulto);
       const costoAntes = costoUnitarioExacto(prod);
       const fleteUnitExacto = fletePorUnidad(parteFlete, item.bultos, item.unidadesPorBulto);
       const costoDespues = costoNuevoLinea(prod, item, parteFlete);
@@ -578,8 +577,8 @@ export function render(contenedor) {
               "span",
               { className: `badge ${CLASE_MARGEN[nivelActual]}` },
               nivelActual === "perdida"
-                ? `Pérdida ${formatoPesos(ganActual)} (${marActual}%)`
-                : `Gana ${formatoPesos(ganActual)} (${marActual}%)`
+                ? `Pérdida ${formatoPesos(ganActual)} (${formatoPorcentaje(marActual)})`
+                : `Gana ${formatoPesos(ganActual)} (${formatoPorcentaje(marActual)})`
             );
 
       refs.resumen.append(
@@ -641,7 +640,7 @@ export function render(contenedor) {
             el(
               "span",
               { className: `badge ${CLASE_MARGEN[nivelN]}` },
-              `Nuevo margen: ${formatoPesos(ganN)} (${marN}%)`
+              `Nuevo margen: ${formatoPesos(ganN)} (${formatoPorcentaje(marN)})`
             )
           );
         }
@@ -696,7 +695,7 @@ export function render(contenedor) {
       const ajustarBultos = (delta) => {
         const actual = parsearCantidad(inpBultos.value);
         const base = actual !== null && Number.isFinite(actual) && actual >= 0 ? actual : 0;
-        const siguiente = Math.max(esKilo ? 0.5 : 1, redondear3(base + delta));
+        const siguiente = Math.max(esKilo ? 0.5 : 1, redondearCantidad(base + delta));
         inpBultos.value = formatoCantidad(siguiente);
         linea.bultosTexto = inpBultos.value;
         guardarBorrador(borrador);
@@ -909,7 +908,7 @@ export function render(contenedor) {
                 const existente = borrador.lineas.find((l) => l.productoId === p.id);
                 if (existente) {
                   const actual = parsearCantidad(existente.bultosTexto) || 0;
-                  existente.bultosTexto = formatoCantidad(redondear3(actual + 1));
+                  existente.bultosTexto = formatoCantidad(redondearCantidad(actual + 1));
                   toast(`${p.nombre}: +1 bulto`, "info", 1600);
                 } else {
                   borrador.lineas.push(crearLineaDesdeProducto(p));
@@ -1014,7 +1013,7 @@ export function render(contenedor) {
                   return;
                 }
 
-                const unidadesSumar = redondear3(bultos * unidadesPorBulto);
+                const unidadesSumar = redondearCantidad(bultos * unidadesPorBulto);
                 if (!esKilo && !Number.isInteger(unidadesSumar)) {
                   toast(`En ${prod.nombre}, el total de unidades a sumar debe ser entero`, "aviso");
                   return;
@@ -1051,7 +1050,7 @@ export function render(contenedor) {
                 const fleteU = fletePorUnidad(partesFlete[idx], l.bultos, l.unidadesPorBulto);
                 return {
                   ...l,
-                  fletePorUnidad: Math.round(fleteU * 100) / 100
+                  fletePorUnidad: redondearFleteUnitario(fleteU)
                 };
               });
 
