@@ -1,0 +1,297 @@
+{
+ "productos": [
+  {
+   "codigo": "0000900",
+   "nombre": "Lavaloza Quix 200 ml",
+   "cantidad": 18,
+   "venta": 1000
+  },
+  {
+   "codigo": "6578",
+   "nombre": "Lavaloza con cloro Excell doypack recarga 500 ml",
+   "cantidad": 6,
+   "venta": 1200,
+   "provisorio": true
+  },
+  {
+   "codigo": "555",
+   "nombre": "Limpia piso Ecolug 2 L",
+   "variante": "Limón",
+   "cantidad": 4,
+   "venta": 1500,
+   "provisorio": true
+  },
+  {
+   "codigo": "655",
+   "nombre": "Limpia piso Ecolug 2 L",
+   "variante": "Primavera",
+   "cantidad": 4,
+   "venta": 1500,
+   "provisorio": true
+  },
+  {
+   "codigo": "773",
+   "nombre": "Limpia piso Ecolug 2 L",
+   "variante": "Para ti",
+   "cantidad": 4,
+   "venta": 1500,
+   "provisorio": true
+  },
+  {
+   "codigo": "443",
+   "nombre": "Trapero húmedo Brillex 7 unid",
+   "cantidad": 6,
+   "venta": 1500
+  },
+  {
+   "codigo": "134",
+   "nombre": "Trapero blanco simple",
+   "cantidad": 6,
+   "venta": null
+  },
+  {
+   "codigo": "890",
+   "nombre": "Bolsa Dom 50x70",
+   "cantidad": 12,
+   "venta": 750
+  },
+  {
+   "codigo": "600",
+   "nombre": "Bolsa basura Dom 70x90",
+   "cantidad": 6,
+   "venta": 1000
+  },
+  {
+   "codigo": "030",
+   "nombre": "Bolsa Dom 80x110",
+   "cantidad": 6,
+   "venta": 1500
+  },
+  {
+   "codigo": "222",
+   "nombre": "Bolsa camiseta extra chica 28x35",
+   "cantidad": 3,
+   "venta": null,
+   "tipo": "insumo",
+   "nota": "Bolsa para entregar las compras: es gasto, no se vende"
+  },
+  {
+   "codigo": "561",
+   "nombre": "Bolsa camiseta mediana 40x50",
+   "cantidad": 2,
+   "venta": null,
+   "tipo": "insumo",
+   "nota": "Bolsa para entregar las compras: es gasto, no se vende"
+  },
+  {
+   "codigo": "559",
+   "nombre": "Bolsa camiseta grande 50x60",
+   "cantidad": 1,
+   "venta": null,
+   "tipo": "insumo",
+   "nota": "Bolsa para entregar las compras: es gasto, no se vende"
+  },
+  {
+   "codigo": "520",
+   "nombre": "Virutilla oro Teddy",
+   "cantidad": 6,
+   "venta": 500
+  },
+  {
+   "codigo": "296",
+   "nombre": "Detergente en polvo Winnex 400 g",
+   "cantidad": 6,
+   "venta": 1000
+  },
+  {
+   "codigo": "977",
+   "nombre": "Cloro gel Leal 900 cc",
+   "variante": "aromas varios",
+   "cantidad": 12,
+   "venta": 1500,
+   "provisorio": true
+  },
+  {
+   "codigo": "107",
+   "nombre": "Jabón lavar ropa Guaira 130 g coco y glicerina",
+   "cantidad": 6,
+   "venta": 1000
+  },
+  {
+   "codigo": "000143",
+   "nombre": "Cloro Vals 500 ml 5%",
+   "cantidad": 12,
+   "venta": 1000
+  },
+  {
+   "codigo": "654",
+   "nombre": "Limpiador abrasivo polvo Winnex 500 g",
+   "cantidad": 6,
+   "venta": 1500
+  },
+  {
+   "codigo": "935",
+   "nombre": "Aromatizante ambiental Brillex",
+   "cantidad": 12,
+   "venta": 1500
+  },
+  {
+   "codigo": "990",
+   "nombre": "Doypack limpia vidrio Teddy 500 ml",
+   "cantidad": 3,
+   "venta": 1500
+  },
+  {
+   "codigo": "454",
+   "nombre": "Raid enchufe eléctrico tabletas",
+   "cantidad": 2,
+   "venta": null
+  },
+  {
+   "codigo": "496",
+   "nombre": "Raid tabletas recarga enchufe",
+   "cantidad": 6,
+   "venta": 3500
+  },
+  {
+   "codigo": "283",
+   "nombre": "Killer mata todo 390 cc",
+   "cantidad": 6,
+   "venta": 2700
+  },
+  {
+   "codigo": "417",
+   "nombre": "Guante cocina amarillo Teddy talla M",
+   "cantidad": 6,
+   "venta": 1000
+  },
+  {
+   "codigo": "553",
+   "nombre": "Paño amarillo Dom",
+   "cantidad": 3,
+   "venta": 1000
+  },
+  {
+   "codigo": "978",
+   "nombre": "Saca sarro Leal / Ecolug 1 L",
+   "cantidad": 6,
+   "venta": 1500
+  },
+  {
+   "codigo": "588",
+   "nombre": "Film Teddy Alusa 20 m",
+   "cantidad": 6,
+   "venta": 1300,
+   "provisorio": true
+  },
+  {
+   "codigo": "585",
+   "nombre": "Aluminio cocina Teddy 7,5 m",
+   "cantidad": 6,
+   "venta": 1500,
+   "provisorio": true
+  },
+  {
+   "codigo": "288",
+   "nombre": "Toalla húmeda bebé Brillex 50 unid",
+   "variante": "aromas varios",
+   "cantidad": 12,
+   "venta": 1000
+  },
+  {
+   "codigo": "575",
+   "nombre": "Pala plástica negra chica",
+   "cantidad": 12,
+   "venta": 1000
+  },
+  {
+   "codigo": "138",
+   "nombre": "Escobillón mediano",
+   "cantidad": 6,
+   "venta": 2000,
+   "provisorio": true
+  },
+  {
+   "codigo": "640",
+   "nombre": "Lavaloza Virginia 500 ml",
+   "cantidad": 6,
+   "venta": 1500
+  },
+  {
+   "codigo": "476",
+   "nombre": "Esponja premium amarilla",
+   "cantidad": 50,
+   "venta": 350,
+   "pack": {
+    "unidades": 4,
+    "precio": 1000
+   }
+  },
+  {
+   "codigo": "00021",
+   "nombre": "Esponja acanalada premium",
+   "cantidad": 50,
+   "venta": 400,
+   "pack": {
+    "unidades": 3,
+    "precio": 1000
+   }
+  },
+  {
+   "codigo": "0000699",
+   "nombre": "Noble 20 m x6 rollos",
+   "cantidad": 1,
+   "venta": 1500,
+   "se_compra_en": "1 bulto = 8 paquetes",
+   "nota": "8 paquetes a $1.500 cada uno"
+  },
+  {
+   "codigo": "00006800",
+   "nombre": "Guantes de trabajo tela negro/rojo talla L",
+   "cantidad": 1,
+   "venta": 1000,
+   "se_compra_en": "1 caja = 12 pares"
+  },
+  {
+   "codigo": "00400",
+   "nombre": "Toalla Propaper XL x6 rollos 275 hojas",
+   "cantidad": 1,
+   "venta": 2500,
+   "se_compra_en": "1 bolsa = 6 rollos",
+   "nota": "$2.500 por rollo"
+  },
+  {
+   "codigo": "837",
+   "nombre": "Virutilla plateada grande Purity",
+   "cantidad": 25,
+   "venta": 400,
+   "pack": {
+    "unidades": 3,
+    "precio": 1000
+   }
+  },
+  {
+   "codigo": "521",
+   "nombre": "Virutilla plata Teddy",
+   "cantidad": 25,
+   "venta": 400,
+   "pack": {
+    "unidades": 3,
+    "precio": 1000
+   }
+  },
+  {
+   "codigo": "153",
+   "nombre": "Silicona Teddy lavanda 450 ml",
+   "cantidad": 6,
+   "venta": 2500
+  },
+  {
+   "codigo": "841",
+   "nombre": "Traba de ropa de madera",
+   "cantidad": 36,
+   "venta": 1000,
+   "unidad_venta": "paquete"
+  }
+ ]
+}

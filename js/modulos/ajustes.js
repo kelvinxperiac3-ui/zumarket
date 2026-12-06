@@ -1,0 +1,179 @@
+import {
+  compartirYRegistrarRespaldo,
+  descargarJsonArchivo,
+  descargarYRegistrarRespaldo,
+  leerEstadoCuidado,
+  puedeCompartirArchivo
+} from "../cuidado-datos.js";
+import { exportarTodo, guardar, importarTodo, VERSION_ESQUEMA } from "../db.js";
+import { nombreArchivoCopiaPreImportar, validarRespaldo } from "../respaldo.js";
+import { conBloqueo, confirmar, el, limpiar, toast } from "../ui.js";
+
+export function render(contenedor) {
+  const zonaEstado = el("div", {
+    className: "texto-suave",
+    style: "font-size:0.92rem;margin-top:10px;display:flex;flex-direction:column;gap:4px;"
+  });
+
+  async function actualizarEstado() {
+    try {
+      const estado = await leerEstadoCuidado();
+      limpiar(zonaEstado);
+      let textoRespaldo = "Último respaldo: Nunca";
+      if (estado.diasSinRespaldo !== null) {
+        textoRespaldo =
+          estado.diasSinRespaldo === 0
+            ? "Último respaldo: hoy (hace 0 días)"
+            : `Último respaldo: hace ${estado.diasSinRespaldo} ${estado.diasSinRespaldo === 1 ? "día" : "días"}`;
+      }
+      zonaEstado.append(
+        el("div", {}, textoRespaldo),
+        el("div", {}, `Datos protegidos por el celular: ${estado.persistente ? "sí" : "no"}`)
+      );
+    } catch {
+      // Si falla la lectura de estado, la pantalla sigue operativa.
+    }
+  }
+
+  let importando = false;
+
+  const btnGuardar = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn-primario btn-ancho",
+      onClick: () =>
+        conBloqueo(btnGuardar, async () => {
+          try {
+            await descargarYRegistrarRespaldo();
+            await actualizarEstado();
+            toast("Respaldo descargado", "exito");
+          } catch (err) {
+            toast(`Error al guardar respaldo: ${err.message}`, "peligro");
+          }
+        })
+    },
+    "Guardar respaldo"
+  );
+
+  const btnCompartir = puedeCompartirArchivo()
+    ? el(
+        "button",
+        {
+          type: "button",
+          className: "btn btn-suave btn-ancho",
+          onClick: () =>
+            conBloqueo(btnCompartir, async () => {
+              try {
+                const compartido = await compartirYRegistrarRespaldo();
+                if (compartido) {
+                  await actualizarEstado();
+                  toast("Respaldo compartido", "exito");
+                }
+              } catch (err) {
+                toast(`Error al compartir respaldo: ${err.message}`, "peligro");
+              }
+            })
+        },
+        "Compartir respaldo"
+      )
+    : null;
+
+  const btnRecuperar = el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn-suave btn-ancho",
+      onClick: () => {
+        if (!importando) inputArchivo.click();
+      }
+    },
+    "Recuperar respaldo"
+  );
+
+  const inputArchivo = el("input", {
+    type: "file",
+    accept: "application/json,.json",
+    style: "display:none;",
+    onChange: async (e) => {
+      const archivo = e.target.files?.[0];
+      inputArchivo.value = "";
+      if (!archivo || importando) return;
+
+      importando = true;
+      try {
+        await conBloqueo(btnRecuperar, async () => {
+          const texto = await archivo.text();
+          const respaldo = JSON.parse(texto);
+          const validacion = validarRespaldo(respaldo, VERSION_ESQUEMA);
+          if (!validacion.ok) {
+            toast(validacion.error, "peligro", 4000);
+            return;
+          }
+
+          const actual = await exportarTodo();
+          const cantActualProd = actual.tablas.productos.length;
+          const cantActualVentas = actual.tablas.ventas.length;
+          const cantArchProd = validacion.resumen.productos;
+          const cantArchVentas = validacion.resumen.ventas;
+
+          const movsActual = actual.tablas.movimientos?.length ?? 0;
+          const movsArch = validacion.resumen.movimientos ?? 0;
+          const comprasActual = actual.tablas.compras?.length ?? 0;
+          const comprasArch = validacion.resumen.compras ?? 0;
+
+          const ok = await confirmar(
+            `Ahora tienes ${cantActualProd} productos, ${cantActualVentas} ventas, ${comprasActual} compras y ${movsActual} movimientos. El archivo trae ${cantArchProd} productos, ${cantArchVentas} ventas, ${comprasArch} compras y ${movsArch} movimientos. Se reemplazará todo.`,
+            "Recuperar respaldo"
+          );
+          if (!ok) return;
+
+          descargarJsonArchivo(actual, nombreArchivoCopiaPreImportar());
+
+          const copiaParaAjustes = {
+            ...actual,
+            tablas: {
+              ...actual.tablas,
+              ajustes: actual.tablas.ajustes.filter((a) => a.clave !== "copiaAntesDeImportar")
+            }
+          };
+
+          await importarTodo(respaldo);
+          await guardar("ajustes", { clave: "copiaAntesDeImportar", valor: copiaParaAjustes });
+          await actualizarEstado();
+          toast(`Respaldo recuperado (${cantArchProd} productos, ${cantArchVentas} ventas)`, "exito");
+        });
+      } catch (err) {
+        toast(`No se pudo leer el respaldo: ${err.message}`, "peligro", 4000);
+      } finally {
+        importando = false;
+      }
+    }
+  });
+
+  contenedor.append(
+    el(
+      "div",
+      { className: "tarjeta" },
+      el("h2", { style: "margin-top:0;" }, "Respaldo de datos"),
+      el("p", {}, "Tus datos viven solo en este celular. Guarda un respaldo seguido."),
+      zonaEstado,
+      el(
+        "div",
+        { style: "display:flex;flex-direction:column;gap:10px;margin-top:14px;" },
+        btnGuardar,
+        btnCompartir,
+        btnRecuperar
+      ),
+      inputArchivo
+    ),
+    el(
+      "div",
+      { className: "tarjeta", style: "text-align:center;" },
+      el("strong", {}, globalThis.ZUMARKET_VERSION ? `Zumarket ${globalThis.ZUMARKET_VERSION}` : "Zumarket"),
+      el("div", { className: "texto-suave", style: "font-size:0.9rem;margin-top:4px;" }, "Funciona sin internet · Pesos chilenos")
+    )
+  );
+
+  actualizarEstado();
+}
