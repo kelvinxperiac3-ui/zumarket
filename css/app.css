@@ -920,6 +920,10 @@ input[type="search"]::-webkit-search-cancel-button {
   padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
+.modal-caja:focus {
+  outline: none;
+}
+
 .modal-caja {
   width: 100%;
   max-width: 520px;

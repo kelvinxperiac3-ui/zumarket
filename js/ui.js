@@ -199,36 +199,170 @@ export const CLASE_MARGEN = {
   ok: "badge-exito"
 };
 
+/*
+ * Ventanas emergentes y botón «atrás» del celular.
+ * Cada ventana abierta deja una entrada en el historial (misma dirección, sin cambiar el #),
+ * así «atrás» cierra la ventana en vez de salir de la pantalla. Al cerrarla con un botón,
+ * se retrocede solo esa entrada para que el historial quede limpio.
+ */
+const pilaModales = []; // ventanas abiertas, la de arriba al final: { id, cerrar }
+let entradasModal = []; // ids de las entradas del historial creadas por ventanas, en orden
+let popstateIgnorar = 0; // retrocesos hechos por la propia app (no por el usuario)
+let contadorModal = Date.now();
+let sincronizacionPendiente = false;
+
+const idEntradaActual = () => history.state?.zmModal ?? null;
+const modalAbierto = (id) => pilaModales.some((m) => m.id === id);
+
+// Al recargar con una ventana abierta, el navegador conserva la entrada: se limpia.
+if (typeof history !== "undefined" && idEntradaActual() !== null) {
+  history.replaceState(null, "");
+}
+
+/** Después de cerrar ventanas con botón, retrocede las entradas que quedaron sin ventana. */
+function sincronizarHistorialModales() {
+  sincronizacionPendiente = false;
+  const actual = idEntradaActual();
+  if (actual === null || entradasModal[entradasModal.length - 1] !== actual) {
+    // Hubo un cambio de pantalla entretanto: esas entradas ya no se pueden quitar limpio.
+    entradasModal = entradasModal.filter(modalAbierto);
+    return;
+  }
+  let pasos = 0;
+  while (entradasModal.length && !modalAbierto(entradasModal[entradasModal.length - 1])) {
+    entradasModal.pop();
+    pasos += 1;
+  }
+  if (pasos > 0) {
+    popstateIgnorar += 1;
+    history.go(-pasos);
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", () => {
+    if (popstateIgnorar > 0) {
+      popstateIgnorar -= 1;
+      return;
+    }
+    const actual = idEntradaActual();
+    const indice = actual === null ? -1 : entradasModal.indexOf(actual);
+    entradasModal = indice === -1 ? [] : entradasModal.slice(0, indice + 1);
+    // El usuario apretó «atrás»: cerrar las ventanas que quedaron por encima.
+    for (let i = pilaModales.length - 1; i >= 0; i -= 1) {
+      const m = pilaModales[i];
+      if (actual === null || m.id > actual) m.cerrar({ desdeHistorial: true });
+    }
+    // Entrada de una ventana que ya se cerró: no mostrar nada y seguir hacia atrás.
+    if (actual !== null && !modalAbierto(actual)) {
+      history.back();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const arriba = pilaModales[pilaModales.length - 1];
+    if (!arriba) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      arriba.cerrar();
+    } else if (e.key === "Tab") {
+      // Mantener el foco dentro de la ventana de arriba.
+      const enfocables = [...arriba.caja.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])"
+      )].filter((n) => n.offsetParent !== null);
+      if (enfocables.length === 0) {
+        e.preventDefault();
+        arriba.caja.focus();
+        return;
+      }
+      const primero = enfocables[0];
+      const ultimo = enfocables[enfocables.length - 1];
+      if (e.shiftKey && (document.activeElement === primero || document.activeElement === arriba.caja)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
+    }
+  });
+}
+
 /**
  * Abre un modal en #modal-raiz y devuelve una función para cerrarlo.
+ * Se cierra con el botón «atrás» del celular, con Esc o tocando fuera.
  */
 export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
   const raiz = document.getElementById("modal-raiz");
   if (!apilar) {
+    // Reemplaza las ventanas abiertas (sin avisarles, como antes).
+    pilaModales.length = 0;
     limpiar(raiz);
   }
 
+  const id = ++contadorModal;
+  const focoPrevio = document.activeElement;
   const fondo = el("div", { className: "modal-fondo" });
-  const cerrar = () => {
+  const idTitulo = `modal-titulo-${id}`;
+  const caja = el(
+    "div",
+    {
+      className: "modal-caja",
+      role: "dialog",
+      "aria-modal": "true",
+      tabindex: "-1",
+      ...(titulo ? { "aria-labelledby": idTitulo } : {})
+    },
+    titulo ? el("h2", { className: "modal-titulo", id: idTitulo }, titulo) : null,
+    contenido
+  );
+
+  if (!titulo) {
+    // Sin título propio: usar el primer encabezado del contenido como nombre de la ventana.
+    const encabezado = caja.querySelector("h1, h2, h3, h4");
+    if (encabezado) {
+      if (!encabezado.id) encabezado.id = idTitulo;
+      caja.setAttribute("aria-labelledby", encabezado.id);
+    }
+  }
+
+  let cerrado = false;
+  const cerrar = ({ desdeHistorial = false } = {}) => {
+    if (cerrado) return;
+    cerrado = true;
     fondo.remove();
+    const pos = pilaModales.findIndex((m) => m.id === id);
+    if (pos !== -1) pilaModales.splice(pos, 1);
+    if (focoPrevio && focoPrevio.isConnected && typeof focoPrevio.focus === "function") {
+      focoPrevio.focus({ preventScroll: true });
+    }
+    if (!desdeHistorial && !sincronizacionPendiente) {
+      sincronizacionPendiente = true;
+      setTimeout(sincronizarHistorialModales, 0);
+    }
     if (typeof alCerrar === "function") alCerrar();
   };
 
   fondo.addEventListener("click", (e) => {
     if (e.target === fondo) cerrar();
   });
-
-  fondo.append(
-    el(
-      "div",
-      { className: "modal-caja", role: "dialog", "aria-modal": "true" },
-      titulo ? el("h2", { className: "modal-titulo" }, titulo) : null,
-      contenido
-    )
-  );
-
+  fondo.append(caja);
   raiz.append(fondo);
-  return { cerrar };
+  pilaModales.push({ id, cerrar, caja });
+
+  // Entrada en el historial: si la actual es de una ventana ya cerrada, se reutiliza.
+  const actual = idEntradaActual();
+  if (actual !== null && !modalAbierto(actual) && entradasModal[entradasModal.length - 1] === actual) {
+    entradasModal[entradasModal.length - 1] = id;
+    history.replaceState({ zmModal: id }, "");
+  } else {
+    entradasModal.push(id);
+    history.pushState({ zmModal: id }, "");
+  }
+
+  caja.focus({ preventScroll: true });
+  // Devuelve una función sin argumentos para que onClick: cerrar no reciba el evento.
+  return { cerrar: () => cerrar() };
 }
 
 /**
