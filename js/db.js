@@ -761,13 +761,19 @@ export function anularCompraDB(idCompra, motivo = "") {
  * Exporta todas las tablas y la versión del esquema para respaldo.
  */
 export async function exportarTodo() {
-  const [productos, ventas, movimientos, compras, ajustes] = await Promise.all([
-    listar("productos"),
-    listar("ventas"),
-    listar("movimientos"),
-    listar("compras"),
-    listar("ajustes")
-  ]);
+  // Una sola transacción de lectura: el respaldo es una foto coherente aunque se venda al mismo tiempo.
+  const nombres = ["productos", "ventas", "movimientos", "compras", "ajustes"];
+  const tablas = await ejecutarTransaccion(nombres, "readonly", (tx, setResultado) => {
+    const resultado = {};
+    for (const nombre of nombres) {
+      const req = tx.objectStore(nombre).getAll();
+      req.onsuccess = () => {
+        resultado[nombre] = req.result;
+      };
+    }
+    setResultado(resultado);
+  });
+  const { productos, ventas, movimientos, compras, ajustes } = tablas;
 
   return {
     app: "Zumarket",

@@ -3,23 +3,34 @@ import { diasDesde } from "./respaldo.js";
 import { el, fechaLocalISO } from "./ui.js";
 
 const MS_24_HORAS = 24 * 60 * 60 * 1000;
-const DIAS_AVISO_RESPALDO = 7;
+const DIAS_AVISO_RESPALDO = 3;
 
 /**
- * Solicita almacenamiento persistente al navegador una sola vez y guarda el resultado.
+ * Pide al navegador que proteja los datos. Si ya están protegidos no hace nada; si no,
+ * vuelve a pedirlo como máximo una vez al día (el navegador suele concederlo cuando
+ * la app se usa seguido o está instalada).
  * @returns {Promise<boolean|null>}
  */
 export async function asegurarPersistencia() {
   if (!navigator.storage || typeof navigator.storage.persist !== "function") {
     return null;
   }
-  const previo = await obtener("ajustes", "almacenamientoPersistente");
-  if (previo !== undefined) {
-    return Boolean(previo.valor);
+  const yaProtegido = typeof navigator.storage.persisted === "function"
+    ? await navigator.storage.persisted()
+    : false;
+  if (yaProtegido) {
+    await guardar("ajustes", { clave: "almacenamientoPersistente", valor: true });
+    return true;
   }
-  const concedido = await navigator.storage.persist();
-  await guardar("ajustes", { clave: "almacenamientoPersistente", valor: Boolean(concedido) });
-  return Boolean(concedido);
+  const intento = await obtener("ajustes", "persistenciaUltimoIntento");
+  const msIntento = intento?.valor ? new Date(intento.valor).getTime() : NaN;
+  if (Number.isFinite(msIntento) && Date.now() - msIntento < MS_24_HORAS) {
+    return false;
+  }
+  const concedido = Boolean(await navigator.storage.persist());
+  await guardar("ajustes", { clave: "persistenciaUltimoIntento", valor: new Date().toISOString() });
+  await guardar("ajustes", { clave: "almacenamientoPersistente", valor: concedido });
+  return concedido;
 }
 
 /**

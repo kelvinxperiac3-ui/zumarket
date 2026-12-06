@@ -71,6 +71,14 @@ export function validarRespaldo(obj, versionActual = 3) {
         resumen: vacio
       };
     }
+    const campoMalo = campoNumericoInvalido(prod);
+    if (campoMalo) {
+      return {
+        ok: false,
+        error: `El producto «${prod.nombre}» del respaldo tiene un número dañado (${campoMalo}).`,
+        resumen: vacio
+      };
+    }
   }
 
   for (const venta of tablas.ventas) {
@@ -142,6 +150,29 @@ export function validarRespaldo(obj, versionActual = 3) {
     error: null,
     resumen
   };
+}
+
+// Campos numéricos del producto: pueden faltar (o ser null), pero si vienen deben ser números reales.
+const NUMEROS_PRODUCTO = [
+  { campo: "stock", nombre: "stock", min: -Infinity },
+  { campo: "stockMinimo", nombre: "stock mínimo", min: 0 },
+  { campo: "compraPrecio", nombre: "precio de compra", min: 0 },
+  { campo: "ventaPrecio", nombre: "precio de venta", min: 0 },
+  { campo: "unidadesPorCompra", nombre: "unidades por compra", min: Number.MIN_VALUE }
+];
+
+/**
+ * Devuelve el nombre del primer campo numérico inválido del producto, o null si todos están bien.
+ * @param {object} prod
+ * @returns {string|null}
+ */
+function campoNumericoInvalido(prod) {
+  for (const { campo, nombre, min } of NUMEROS_PRODUCTO) {
+    const valor = prod[campo];
+    if (valor === undefined || valor === null) continue;
+    if (typeof valor !== "number" || !Number.isFinite(valor) || valor < min) return nombre;
+  }
+  return null;
 }
 
 /**
