@@ -472,6 +472,76 @@ input[type="search"]::-webkit-search-cancel-button {
   gap: 10px;
 }
 
+/* Secciones plegables del formulario de producto */
+.form-plegable {
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  background: var(--superficie);
+  margin-bottom: 12px;
+}
+
+.form-plegable > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 52px;
+  padding: 10px 44px 10px 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 12px;
+}
+
+.form-plegable > summary::-webkit-details-marker {
+  display: none;
+}
+
+.form-plegable > summary::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--texto-suave);
+  border-bottom: 2px solid var(--texto-suave);
+  transform: translateY(-70%) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+.form-plegable[open] > summary::after {
+  transform: translateY(-30%) rotate(-135deg);
+}
+
+.form-plegable > summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--anillo-foco);
+}
+
+.form-plegable-titulo {
+  font-weight: 700;
+  font-size: 0.98rem;
+}
+
+.form-plegable-ayuda {
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+  line-height: 1.3;
+}
+
+.form-plegable-cuerpo {
+  padding: 4px 14px 2px;
+  border-top: 1px solid var(--borde-suave);
+  padding-top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .form-plegable > summary::after {
+    transition: none;
+  }
+}
+
 /* Tarjetas y listas */
 .tarjeta {
   background: var(--superficie);

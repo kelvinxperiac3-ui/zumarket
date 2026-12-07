@@ -793,7 +793,7 @@ export function render(contenedor) {
       inputmode: "numeric",
       autocomplete: "off",
       className: "campo",
-      placeholder: "Vacío = sin precio",
+      placeholder: "Ej: 1.500",
       value: estadoForm.ventaPrecio === null || estadoForm.ventaPrecio === undefined || estadoForm.ventaPrecio === ""
         ? ""
         : formatoMiles(estadoForm.ventaPrecio)
@@ -1075,6 +1075,8 @@ export function render(contenedor) {
         campo.insertAdjacentElement("afterend", aviso);
       }
       toast(mensaje, "aviso");
+      const plegable = campo.closest("details");
+      if (plegable) plegable.open = true;
       campo.focus();
     }
 
@@ -1300,75 +1302,104 @@ export function render(contenedor) {
         }
       },
       barraStockEdicion,
-      vistaPrevia,
       datalistGrupos,
+      // Lo esencial, siempre a la vista
       grupoFoto,
       el("div", { className: "grupo-campo" }, el("label", {}, "Nombre *"), inpNombre),
       el(
         "div",
         { className: "fila-2" },
-        el("div", { className: "grupo-campo" }, el("label", {}, "Código"), inpCodigo),
-        el("div", { className: "grupo-campo" }, el("label", {}, "Categoría"), inpCategoria)
+        el("div", { className: "grupo-campo" }, lblVenta, inpVenta),
+        el("div", { className: "grupo-campo" }, lblStock, inpStock)
       ),
+      // Costos plegados: no quedan a la vista de los clientes
       el(
-        "div",
-        { className: "fila-2" },
-        el("div", { className: "grupo-campo" }, el("label", {}, "Grupo (para variantes)"), inpGrupo),
-        grupoVarianteSimple
-      ),
-      !esEdicion
-        ? el(
-            "div",
-            { className: "grupo-campo" },
-            el("label", { style: "display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;" }, chkVariantes, "Crear varias variantes de una vez"),
-            grupoVariantesMulti
-          )
-        : null,
-      el(
-        "div",
-        { className: "fila-2" },
-        el("div", { className: "grupo-campo" }, el("label", {}, "Tipo"), selTipo),
+        "details",
+        { className: "form-plegable" },
+        el(
+          "summary",
+          {},
+          el("span", { className: "form-plegable-titulo" }, "Costo y ganancia"),
+          el("span", { className: "form-plegable-ayuda" }, "Lo que te cuesta y cuánto ganas")
+        ),
         el(
           "div",
-          { className: "grupo-campo" },
-          el("label", {}, "Forma de venta"),
-          selForma,
-          el("div", { className: "texto-ayuda" }, "«Paquete» es solo un nombre de unidad; calcula igual que «Unidad».")
+          { className: "form-plegable-cuerpo" },
+          el(
+            "div",
+            { className: "fila-2" },
+            el("div", { className: "grupo-campo" }, el("label", {}, "Precio compra ($)"), inpCompra),
+            el("div", { className: "grupo-campo" }, lblUnidades, inpUnidades)
+          ),
+          el(
+            "div",
+            { className: "grupo-campo" },
+            lblGastos,
+            listaGastosEl,
+            el(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-suave",
+                onClick: () => {
+                  estadoForm.gastos.push({ concepto: "", monto: 0 });
+                  renderGastos();
+                }
+              },
+              "+ Agregar gasto"
+            )
+          ),
+          vistaPrevia
         )
       ),
       el(
-        "div",
-        { className: "fila-2" },
-        el("div", { className: "grupo-campo" }, lblStock, inpStock),
-        el("div", { className: "grupo-campo" }, lblStockMin, inpStockMin)
-      ),
-      el(
-        "div",
-        { className: "fila-2" },
-        el("div", { className: "grupo-campo" }, el("label", {}, "Precio compra ($)"), inpCompra),
-        el("div", { className: "grupo-campo" }, lblUnidades, inpUnidades)
-      ),
-      el(
-        "div",
-        { className: "grupo-campo" },
-        lblGastos,
-        listaGastosEl,
+        "details",
+        { className: "form-plegable" },
         el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-suave",
-            onClick: () => {
-              estadoForm.gastos.push({ concepto: "", monto: 0 });
-              renderGastos();
-            }
-          },
-          "+ Agregar gasto"
+          "summary",
+          {},
+          el("span", { className: "form-plegable-titulo" }, "Más opciones"),
+          el("span", { className: "form-plegable-ayuda" }, "Categoría, kilo o pack, aviso de stock, variantes, código, nota")
+        ),
+        el(
+          "div",
+          { className: "form-plegable-cuerpo" },
+          el(
+            "div",
+            { className: "fila-2" },
+            el("div", { className: "grupo-campo" }, el("label", {}, "Categoría"), inpCategoria),
+            el(
+              "div",
+              { className: "grupo-campo" },
+              el("label", {}, "Se vende por"),
+              selForma
+            )
+          ),
+          grupoPack,
+          el("div", { className: "grupo-campo" }, lblStockMin, inpStockMin, el("div", { className: "texto-ayuda" }, "Te avisa cuando quede esta cantidad o menos.")),
+          el(
+            "div",
+            { className: "fila-2" },
+            el("div", { className: "grupo-campo" }, el("label", {}, "Grupo (para variantes)"), inpGrupo),
+            grupoVarianteSimple
+          ),
+          !esEdicion
+            ? el(
+                "div",
+                { className: "grupo-campo" },
+                el("label", { style: "display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;" }, chkVariantes, "Crear varias variantes de una vez"),
+                grupoVariantesMulti
+              )
+            : null,
+          el(
+            "div",
+            { className: "fila-2" },
+            el("div", { className: "grupo-campo" }, el("label", {}, "Código"), inpCodigo),
+            el("div", { className: "grupo-campo" }, el("label", {}, "Tipo"), selTipo)
+          ),
+          el("div", { className: "grupo-campo" }, el("label", {}, "Nota"), inpNota)
         )
       ),
-      el("div", { className: "grupo-campo" }, lblVenta, inpVenta),
-      grupoPack,
-      el("div", { className: "grupo-campo" }, el("label", {}, "Nota"), inpNota),
       el(
         "div",
         { className: "modal-acciones" },
