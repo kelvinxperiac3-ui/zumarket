@@ -19,9 +19,6 @@
 </head>
 <body>
   <header class="cabecera">
-    <button type="button" id="menu-btn" class="cabecera-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-lateral">
-      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
     <svg class="cabecera-logo" viewBox="0 0 192 192" width="32" height="32" aria-hidden="true">
       <circle cx="96" cy="96" r="92" fill="#ffffff"/>
       <path d="M56 58 H136 L68 134 H136" fill="none" stroke="#0f766e" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
@@ -30,14 +27,7 @@
     <span id="estado-conexion" class="estado-conexion" aria-live="polite"></span>
   </header>
 
-  <div id="menu-fondo" class="menu-fondo"></div>
-  <nav id="menu-lateral" class="menu-lateral" aria-label="Secciones" inert>
-    <div class="menu-cabecera">
-      <span class="menu-marca"><img src="icono.svg" alt="" width="28" height="28">Zumarket</span>
-      <button type="button" id="menu-cerrar" class="menu-cerrar" aria-label="Cerrar menú">
-        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
+  <nav id="barra-inferior" class="barra-inferior" aria-label="Secciones">
     <a href="#vender" class="nav-btn" data-ruta="vender">
       <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="17" cy="19" r="2"/><path d="M17 17H6V3H4"/><path d="m6 5 14 1-1 7H6"/></svg>
       <span>Vender</span>

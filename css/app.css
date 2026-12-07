@@ -31,7 +31,7 @@
   --anillo-foco: rgba(15, 118, 110, 0.18);
   --sombra: 0 2px 8px rgba(19, 32, 30, 0.06);
   --radio: 16px;
-  --nav-alto: 0px;
+  --nav-alto: 64px;
   --cabecera-alto: 56px;
 }
 
@@ -116,7 +116,7 @@ input[type="checkbox"] {
   align-items: center;
   gap: 10px;
   min-height: calc(var(--cabecera-alto) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 14px 0 10px;
+  padding: env(safe-area-inset-top, 0px) 14px 0 14px;
   background: var(--cabecera-fondo);
   color: #ffffff;
 }
@@ -150,33 +150,6 @@ input[type="checkbox"] {
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.cabecera-menu,
-.menu-cerrar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--texto);
-  cursor: pointer;
-}
-
-.cabecera-menu {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-.cabecera-menu:active {
-  background: rgba(255, 255, 255, 0.26);
-}
-
-.menu-cerrar:active {
-  background: var(--superficie-suave);
 }
 
 .cabecera-logo {
@@ -220,86 +193,67 @@ input[type="checkbox"] {
   padding-bottom: calc(var(--nav-alto) + env(safe-area-inset-bottom, 0px) + 104px);
 }
 
-/* Menú lateral (se abre desde la izquierda, como en Kpal) */
-.menu-fondo {
+/* Barra de secciones abajo, al alcance del pulgar */
+.barra-inferior {
   position: fixed;
-  inset: 0;
-  z-index: 44;
-  background: rgba(11, 20, 18, 0.5);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.22s ease;
-}
-
-.menu-lateral {
-  position: fixed;
-  top: 0;
   left: 0;
+  right: 0;
   bottom: 0;
-  z-index: 45;
-  width: min(80vw, 290px);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px calc(16px + env(safe-area-inset-bottom, 0px));
-  background: var(--fondo);
-  border-right: 1px solid var(--borde);
-  transform: translateX(-105%);
-  transition: transform 0.22s ease;
-  overflow-y: auto;
-}
-
-.menu-abierto .menu-fondo {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.menu-abierto .menu-lateral {
-  transform: none;
-}
-
-.menu-cabecera {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 0 10px 8px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--borde-suave);
-}
-
-.menu-marca {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 1.15rem;
-  font-weight: 600;
-}
-
-.menu-marca img {
-  border-radius: 8px;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  min-height: calc(var(--nav-alto) + env(safe-area-inset-bottom, 0px));
+  padding: 0 max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px));
+  background: var(--superficie);
+  border-top: 1px solid var(--borde);
 }
 
 .nav-btn {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: 10px;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--nav-alto);
   text-decoration: none;
   color: var(--texto-suave);
-  font-size: 1.05rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-btn .icono {
+  width: 46px;
+  height: 30px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
 }
 
 .nav-btn.activo {
-  color: var(--texto);
-  font-weight: 600;
+  color: var(--primario-texto);
+  font-weight: 700;
+}
+
+.nav-btn.activo .icono {
+  background: var(--primario-fondo-suave);
+  stroke-width: 2;
+}
+
+.nav-btn:active .icono {
   background: var(--superficie-suave);
 }
 
+.nav-btn:focus-visible {
+  outline: none;
+}
+
+.nav-btn:focus-visible .icono {
+  box-shadow: 0 0 0 3px var(--primario);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .menu-fondo,
-  .menu-lateral {
+  .nav-btn .icono {
     transition: none;
   }
 }
@@ -944,7 +898,7 @@ input[type="search"]::-webkit-search-cancel-button {
   position: fixed;
   left: 16px;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--nav-alto) + 12px + env(safe-area-inset-bottom, 0px));
   z-index: 25;
   max-width: 528px;
   margin: 0 auto;
