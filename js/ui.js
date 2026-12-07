@@ -2,6 +2,7 @@ import { normalizarTexto } from "./buscar.js";
 import { esFotoValida } from "./fotos.js";
 import {
   costoUnitario,
+  costoUnitarioExacto,
   formatoCantidad,
   formatoPesos,
   formatoPorcentaje,
@@ -12,9 +13,13 @@ import {
 
 export { formatoPesos, normalizarTexto };
 
+// Las cuentas de dinero viven en precios.js; se reexportan aquí por comodidad.
+export { resumenGananciaVentas, resumenCajaPorMetodo } from "./precios.js";
+
 /**
  * Crea un elemento DOM con atributos, eventos y contenido hijo.
  */
+
 export function el(tag, attrs = {}, ...hijos) {
   const nodo = document.createElement(tag);
   if (attrs) {
@@ -68,6 +73,17 @@ export function textoPrecioVenta(prod) {
 }
 
 /**
+ * Devuelve el sustantivo en singular cuando cantidad === 1 y en plural en otro caso.
+ * @param {number} cantidad
+ * @param {string} singular
+ * @param {string} [plural]
+ * @returns {string}
+ */
+export function sustantivoCantidad(cantidad, singular, plural = `${singular}s`) {
+  return Number(cantidad) === 1 ? singular : plural;
+}
+
+/**
  * Cuánto stock queda, dicho en palabras, y su clase: "" normal, "bajo" o "peligro" (sin stock).
  * @param {{ stock?: number, stockMinimo?: number, formaVenta?: string }} prod
  * @returns {{ texto: string, clase: string }}
@@ -77,7 +93,7 @@ export function estadoStock(prod) {
   const sufijo = prod.formaVenta === "kilo" ? " kg" : "";
   if (stock <= 0) return { texto: "Sin stock", clase: "peligro" };
   if (stock <= Number(prod.stockMinimo ?? 2)) {
-    return { texto: `¡Quedan ${formatoCantidad(stock)}${sufijo}!`, clase: "bajo" };
+    return { texto: `¡Queda${stock === 1 ? "" : "n"} ${formatoCantidad(stock)}${sufijo}!`, clase: "bajo" };
   }
   return { texto: `${formatoCantidad(stock)}${sufijo} en stock`, clase: "" };
 }
@@ -225,13 +241,22 @@ export function crearBuscador({ placeholder = "Buscar...", valor = "", onInput }
  * @param {object} producto
  */
 export function actualizarVistaPreviaMargen(nodo, producto) {
+  const tieneCosto = costoUnitarioExacto(producto) > 0;
+  limpiar(nodo);
+
+  if (!tieneCosto) {
+    nodo.classList.add("sin-costo");
+    nodo.append(el("span", { className: "badge badge-neutro" }, "Falta el costo: anótalo para ver tu ganancia"));
+    return;
+  }
+
+  nodo.classList.remove("sin-costo");
   const costo = costoUnitario(producto);
   const gan = gananciaUnitaria(producto);
   const mar = margenPorcentaje(producto);
   const nivel = nivelMargen(producto);
   const claseBadge = CLASE_MARGEN[nivel];
 
-  limpiar(nodo);
   nodo.append(
     el("span", {}, el("strong", {}, "Costo: "), formatoPesos(costo)),
     el(
@@ -249,6 +274,25 @@ export function actualizarVistaPreviaMargen(nodo, producto) {
       mar === null ? "—" : el("span", { className: `badge ${claseBadge}` }, formatoPorcentaje(mar))
     )
   );
+}
+
+
+/**
+ * Nota corta para ventas que incluyen productos sin costo anotado.
+ * @param {number} cantidad
+ * @returns {string}
+ */
+export function textoSinCosto(cantidad) {
+  return `${cantidad} ${sustantivoCantidad(cantidad, "producto vendido", "productos vendidos")} sin costo anotado`;
+}
+
+/**
+ * Muestra "Precio por confirmar" en Vender solo si el precio es 0 o falta.
+ * @param {object} producto
+ * @returns {boolean}
+ */
+export function debeMostrarPrecioPorConfirmar(producto) {
+  return Boolean(producto?.precioProvisorio) && !(Number(producto?.ventaPrecio) > 0);
 }
 
 /**
@@ -313,10 +357,10 @@ if (typeof window !== "undefined") {
     // El usuario apretó «atrás»: cerrar las ventanas que quedaron por encima.
     for (let i = pilaModales.length - 1; i >= 0; i -= 1) {
       const m = pilaModales[i];
-      if (actual === null || m.id > actual) m.cerrar({ desdeHistorial: true });
+      if (actual === null || m.id > actual) m.intentarCerrar({ desdeHistorial: true });
     }
     // Entrada de una ventana que ya se cerró: no mostrar nada y seguir hacia atrás.
-    if (actual !== null && !modalAbierto(actual)) {
+    if (actual !== null && idEntradaActual() === actual && !modalAbierto(actual)) {
       history.back();
     }
   });
@@ -326,7 +370,7 @@ if (typeof window !== "undefined") {
     if (!arriba) return;
     if (e.key === "Escape") {
       e.preventDefault();
-      arriba.cerrar();
+      arriba.intentarCerrar();
     } else if (e.key === "Tab") {
       // Mantener el foco dentro de la ventana de arriba.
       const enfocables = [...arriba.caja.querySelectorAll(
@@ -351,10 +395,24 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * Abre un modal en #modal-raiz y devuelve una función para cerrarlo.
- * Se cierra con el botón «atrás» del celular, con Esc o tocando fuera.
+ * Serializa el estado actual de los campos e imágenes dentro del modal para detectar cambios.
+ * @param {HTMLElement} caja
+ * @returns {string}
  */
-export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
+function snapshotCampos(caja) {
+  const campos = [...caja.querySelectorAll("input, select, textarea")]
+    .filter((c) => c.type !== "file")
+    .map((c) => (c.type === "checkbox" || c.type === "radio" ? (c.checked ? "1" : "0") : c.value));
+  const fotos = [...caja.querySelectorAll("img")].map((img) => img.getAttribute("src") || "");
+  return JSON.stringify({ campos, fotos });
+}
+
+/**
+ * Abre un modal en #modal-raiz y devuelve funciones para cerrarlo.
+ * Se cierra con el botón «atrás» del celular, con Esc o tocando fuera.
+ * Con avisarSiCambia: true pregunta antes de cerrar si algún campo cambió.
+ */
+export function mostrarModal({ titulo, contenido, alCerrar, apilar = false, avisarSiCambia = false, anchoCompleto = false }) {
   const raiz = document.getElementById("modal-raiz");
   if (!apilar) {
     // Reemplaza las ventanas abiertas (sin avisarles, como antes).
@@ -364,7 +422,7 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
 
   const id = ++contadorModal;
   const focoPrevio = document.activeElement;
-  const fondo = el("div", { className: "modal-fondo" });
+  const fondo = el("div", { className: `modal-fondo${anchoCompleto ? " modal-fondo-completo" : ""}` });
   const idTitulo = `modal-titulo-${id}`;
   const caja = el(
     "div",
@@ -388,7 +446,11 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
     }
   }
 
+  const estadoInicial = avisarSiCambia ? snapshotCampos(caja) : null;
+  const hayCambios = () => avisarSiCambia && snapshotCampos(caja) !== estadoInicial;
+
   let cerrado = false;
+  let confirmandoSalida = false;
   const cerrar = ({ desdeHistorial = false } = {}) => {
     if (cerrado) return;
     cerrado = true;
@@ -405,12 +467,40 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
     if (typeof alCerrar === "function") alCerrar();
   };
 
+  const intentarCerrar = async ({ desdeHistorial = false } = {}) => {
+    if (cerrado) return;
+    if (!hayCambios()) {
+      cerrar({ desdeHistorial });
+      return;
+    }
+    if (desdeHistorial) {
+      if (!entradasModal.includes(id)) {
+        entradasModal.push(id);
+      }
+      history.pushState({ zmModal: id }, "");
+    }
+    if (confirmandoSalida) return;
+    confirmandoSalida = true;
+    try {
+      const salir = await confirmar(
+        "Si sales ahora, perderás los cambios que hiciste.",
+        "¿Salir sin guardar?",
+        { textoCancelar: "Seguir editando", textoConfirmar: "Salir", peligro: true }
+      );
+      if (salir) {
+        cerrar();
+      }
+    } finally {
+      confirmandoSalida = false;
+    }
+  };
+
   fondo.addEventListener("click", (e) => {
-    if (e.target === fondo) cerrar();
+    if (e.target === fondo) intentarCerrar();
   });
   fondo.append(caja);
   raiz.append(fondo);
-  pilaModales.push({ id, cerrar, caja });
+  pilaModales.push({ id, cerrar, intentarCerrar, caja });
 
   // Entrada en el historial: si la actual es de una ventana ya cerrada, se reutiliza.
   const actual = idEntradaActual();
@@ -423,14 +513,21 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false }) {
   }
 
   caja.focus({ preventScroll: true });
-  // Devuelve una función sin argumentos para que onClick: cerrar no reciba el evento.
-  return { cerrar: () => cerrar() };
+  // Devuelve funciones sin argumentos para que onClick: cerrar no reciba el evento.
+  return { cerrar: () => cerrar(), intentarCerrar: () => intentarCerrar() };
 }
 
 /**
  * Diálogo de confirmación que resuelve a true o false.
+ * @param {string} mensaje
+ * @param {string} [titulo]
+ * @param {{ textoConfirmar?: string, textoCancelar?: string, peligro?: boolean }} [opciones]
  */
-export function confirmar(mensaje, titulo = "Confirmar") {
+export function confirmar(
+  mensaje,
+  titulo = "Confirmar",
+  { textoConfirmar = "Confirmar", textoCancelar = "Cancelar", peligro = false } = {}
+) {
   return new Promise((resolve) => {
     let resuelto = false;
     const finalizar = (valor) => {
@@ -447,8 +544,12 @@ export function confirmar(mensaje, titulo = "Confirmar") {
       el(
         "div",
         { className: "modal-acciones" },
-        el("button", { type: "button", className: "btn btn-suave", onClick: () => finalizar(false) }, "Cancelar"),
-        el("button", { type: "button", className: "btn btn-primario", onClick: () => finalizar(true) }, "Confirmar")
+        el("button", { type: "button", className: "btn btn-suave", onClick: () => finalizar(false) }, textoCancelar),
+        el(
+          "button",
+          { type: "button", className: `btn ${peligro ? "btn-peligro" : "btn-primario"}`, onClick: () => finalizar(true) },
+          textoConfirmar
+        )
       )
     );
 
@@ -534,4 +635,138 @@ export function mostrarErrorCarga(contenedor, alReintentar) {
       )
     )
   );
+}
+
+const ICONOS_LINEA = {
+  ojo: [
+    "M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0",
+    "M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"
+  ],
+  ojoTachado: [
+    "M10.585 10.587a2 2 0 0 0 2.829 2.828",
+    "M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87",
+    "M3 3l18 18"
+  ],
+  alerta: [
+    "M12 9v4",
+    "M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z",
+    "M12 16h.01"
+  ],
+  camara: [
+    "M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2",
+    "M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"
+  ]
+};
+
+/**
+ * Crea un botón ✕ accesible para cerrar fichas u hojas de acciones.
+ * @param {() => void} alCerrar
+ * @param {string} [etiqueta]
+ * @returns {HTMLButtonElement}
+ */
+export function crearBotonCerrar(alCerrar, etiqueta = "Cerrar") {
+  return el(
+    "button",
+    {
+      type: "button",
+      className: "btn btn-suave btn-chico ficha-cerrar",
+      "aria-label": etiqueta,
+      onClick: () => alCerrar()
+    },
+    "✕"
+  );
+}
+
+/**
+ * Crea un ícono SVG de línea coherente con los de la barra de navegación.
+ * @param {"ojo"|"ojoTachado"|"alerta"|"camara"} tipo
+ * @param {string} [clase]
+ * @returns {SVGSVGElement}
+ */
+export function crearIcono(tipo, clase = "icono") {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", clase);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ICONOS_LINEA[tipo] || []) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+/**
+ * Formatea el monto de la Caja de hoy o lo oculta como «$ •••••».
+ * @param {number} total
+ * @param {boolean} oculto
+ * @returns {string}
+ */
+export function textoTotalCaja(total, oculto) {
+  return oculto ? "$ •••••" : formatoPesos(total);
+}
+
+const BILLETES_CHILENOS = [1000, 2000, 5000, 10000, 20000];
+
+/**
+ * Devuelve «Justo» y billetes chilenos mayores o iguales al total, máximo 4 botones en total.
+ * @param {number} total
+ * @returns {Array<{ monto: number, etiqueta: string }>}
+ */
+export function montosRapidosEfectivo(total) {
+  const montoTotal = Math.max(0, Math.round(Number(total) || 0));
+  const salida = [{ monto: montoTotal, etiqueta: "Justo" }];
+  for (const billete of BILLETES_CHILENOS) {
+    if (salida.length >= 4) break;
+    if (billete >= montoTotal) {
+      salida.push({ monto: billete, etiqueta: formatoPesos(billete) });
+    }
+  }
+  return salida;
+}
+
+
+/**
+ * Deja solo «todos» y los filtros con al menos 1 coincidencia.
+ * @param {Array<[string, string]>} filtros
+ * @param {(id: string) => number} contarFn
+ * @returns {Array<{ id: string, etiqueta: string, cantidad: number }>}
+ */
+export function filtrarChipsConResultados(filtros, contarFn) {
+  const salida = [];
+  for (const [id, etiqueta] of filtros) {
+    const cantidad = contarFn(id);
+    if (id === "todos" || cantidad > 0) {
+      salida.push({ id, etiqueta, cantidad });
+    }
+  }
+  return salida;
+}
+
+/**
+ * Muestra un desvanecido en el borde derecho de una fila desplazable si quedan elementos fuera de vista.
+ * @param {HTMLElement} fila
+ */
+export function activarDesvanecidoHorizontal(fila) {
+  if (!fila) return;
+  const actualizar = () => {
+    const hayMas = fila.scrollWidth - fila.scrollLeft - fila.clientWidth > 2;
+    fila.classList.toggle("con-mas-derecha", hayMas);
+  };
+  if (!fila.dataset.desvanecidoListo) {
+    fila.dataset.desvanecidoListo = "1";
+    fila.addEventListener("scroll", actualizar, { passive: true });
+    if (typeof ResizeObserver !== "undefined") {
+      const obs = new ResizeObserver(actualizar);
+      obs.observe(fila);
+    } else if (typeof window !== "undefined") {
+      window.addEventListener("resize", actualizar);
+    }
+  }
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(actualizar);
+  } else {
+    actualizar();
+  }
 }

@@ -7,13 +7,17 @@ import {
 } from "../cuidado-datos.js";
 import { exportarTodo, guardar, importarTodo, VERSION_ESQUEMA } from "../db.js";
 import { nombreArchivoCopiaPreImportar, validarRespaldo } from "../respaldo.js";
-import { conBloqueo, confirmar, el, limpiar, toast } from "../ui.js";
+import { conBloqueo, confirmar, el, limpiar, sustantivoCantidad, toast } from "../ui.js";
 
 export function render(contenedor) {
-  const zonaEstado = el("div", {
-    className: "texto-suave",
-    style: "font-size:0.92rem;margin-top:10px;display:flex;flex-direction:column;gap:4px;"
-  });
+  const zonaEstado = el(
+    "div",
+    {
+      className: "texto-suave",
+      style: "font-size:0.92rem;margin-top:8px;display:flex;flex-direction:column;gap:4px;"
+    },
+    el("div", {}, "Tus datos viven solo en este celular: guarda respaldos seguido.")
+  );
 
   async function actualizarEstado() {
     try {
@@ -24,13 +28,17 @@ export function render(contenedor) {
         textoRespaldo =
           estado.diasSinRespaldo === 0
             ? "Último respaldo: hoy"
-            : `Último respaldo: hace ${estado.diasSinRespaldo} ${estado.diasSinRespaldo === 1 ? "día" : "días"}`;
+            : `Último respaldo: hace ${estado.diasSinRespaldo} ${sustantivoCantidad(estado.diasSinRespaldo, "día")}`;
       }
       zonaEstado.append(
         el("div", {}, textoRespaldo),
-        el("div", {}, estado.persistente
-          ? "El celular cuida tus datos"
-          : "El celular podría borrar tus datos si se llena: guarda respaldos seguido")
+        el(
+          "div",
+          {},
+          estado.persistente
+            ? "Tus datos viven en este celular y están protegidos."
+            : "Tus datos viven solo en este celular: guarda respaldos seguido."
+        )
       );
     } catch {
       // Si falla la lectura de estado, la pantalla sigue operativa.
@@ -124,9 +132,12 @@ export function render(contenedor) {
           const comprasActual = actual.tablas.compras?.length ?? 0;
           const comprasArch = validacion.resumen.compras ?? 0;
 
+          const textoResumen = (p, v, c, m) =>
+            `${p} ${sustantivoCantidad(p, "producto")}, ${v} ${sustantivoCantidad(v, "venta")}, ${c} ${sustantivoCantidad(c, "compra")} y ${m} ${sustantivoCantidad(m, "movimiento")}`;
           const ok = await confirmar(
-            `Ahora tienes ${cantActualProd} productos, ${cantActualVentas} ventas, ${comprasActual} compras y ${movsActual} movimientos. El archivo trae ${cantArchProd} productos, ${cantArchVentas} ventas, ${comprasArch} compras y ${movsArch} movimientos. Se reemplazará todo.`,
-            "Recuperar respaldo"
+            `Esto reemplaza todos los datos del celular por los del archivo. Ahora tienes ${textoResumen(cantActualProd, cantActualVentas, comprasActual, movsActual)}; el archivo trae ${textoResumen(cantArchProd, cantArchVentas, comprasArch, movsArch)}.`,
+            "Recuperar respaldo",
+            { textoConfirmar: "Reemplazar datos", peligro: true }
           );
           if (!ok) return;
 
@@ -143,7 +154,7 @@ export function render(contenedor) {
           await importarTodo(respaldo);
           await guardar("ajustes", { clave: "copiaAntesDeImportar", valor: copiaParaAjustes });
           await actualizarEstado();
-          toast(`Respaldo recuperado (${cantArchProd} productos, ${cantArchVentas} ventas)`, "exito");
+          toast(`Respaldo recuperado (${cantArchProd} ${sustantivoCantidad(cantArchProd, "producto")}, ${cantArchVentas} ${sustantivoCantidad(cantArchVentas, "venta")})`, "exito");
         });
       } catch (err) {
         toast(`No se pudo leer el respaldo: ${err.message}`, "peligro", 4000);
@@ -157,8 +168,7 @@ export function render(contenedor) {
     el(
       "div",
       { className: "tarjeta" },
-      el("h2", { style: "margin-top:0;" }, "Respaldo de datos"),
-      el("p", {}, "Tus datos viven solo en este celular. Guarda un respaldo seguido."),
+      el("h2", { style: "margin-top:0;margin-bottom:4px;" }, "Respaldo de datos"),
       zonaEstado,
       el(
         "div",

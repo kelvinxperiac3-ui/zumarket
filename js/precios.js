@@ -551,3 +551,77 @@ export function totalesCompra(lineas, flete = 0) {
     total: totalProductos + fleteEntero
   };
 }
+
+/**
+ * Calcula la ganancia solo de los productos vendidos con costo anotado (costoUnitario > 0)
+ * y cuenta los productos distintos vendidos sin costo anotado (excluye ventas anuladas).
+ * @param {Array<object>} ventas
+ * @returns {{ ganancia: number|null, sinCosto: number }}
+ */
+export function resumenGananciaVentas(ventas) {
+  if (!Array.isArray(ventas) || ventas.length === 0) {
+    return { ganancia: 0, sinCosto: 0 };
+  }
+  let totalConCosto = 0;
+  let costoTotal = 0;
+  let hayConCosto = false;
+  let gananciaFallback = 0;
+  const sinCostoIds = new Set();
+
+  for (const v of ventas) {
+    if (!v || v.anulada) continue;
+    if (!Array.isArray(v.items) || v.items.length === 0) {
+      hayConCosto = true;
+      gananciaFallback += Number(v.ganancia) || 0;
+      continue;
+    }
+    for (let i = 0; i < v.items.length; i++) {
+      const item = v.items[i];
+      if (!item) continue;
+      const costoUnit = Number(item.costoUnitario) || 0;
+      const cant = Number(item.cantidad) || 0;
+      if (costoUnit > 0) {
+        hayConCosto = true;
+        const sub =
+          item.subtotal !== undefined && item.subtotal !== null
+            ? Number(item.subtotal) || 0
+            : Math.round((Number(item.precioUnitario) || 0) * cant);
+        totalConCosto += sub;
+        costoTotal += costoUnit * cant;
+      } else {
+        sinCostoIds.add(item.productoId || item.nombre || `${v.id || ""}_${i}`);
+      }
+    }
+  }
+
+  if (!hayConCosto && sinCostoIds.size > 0) {
+    return { ganancia: null, sinCosto: sinCostoIds.size };
+  }
+  return {
+    ganancia: Math.round(totalConCosto - costoTotal) + gananciaFallback,
+    sinCosto: sinCostoIds.size
+  };
+}
+
+/**
+ * Resume las ventas de la Caja del día separando efectivo, transferencia, tarjeta y otro.
+ * Reutiliza totalesPorMetodo sin alterar su contrato.
+ * @param {Array<object>} ventas
+ * @returns {{ cantidad: number, total: number, ganancia: number, efectivo: number, transferencia: number, tarjeta: number, otro: number, anuladas: number }}
+ */
+export function resumenCajaPorMetodo(ventas) {
+  const base = totalesPorMetodo(ventas);
+  let tarjeta = 0;
+  if (Array.isArray(ventas)) {
+    for (const v of ventas) {
+      if (v && !v.anulada && v.metodoPago === "tarjeta") {
+        tarjeta += Number(v.total) || 0;
+      }
+    }
+  }
+  return {
+    ...base,
+    tarjeta,
+    otro: base.otro - tarjeta
+  };
+}

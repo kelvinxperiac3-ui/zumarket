@@ -24,20 +24,25 @@ import {
   redondearCantidad
 } from "../precios.js";
 import {
+  activarDesvanecidoHorizontal,
   actualizarVistaPreviaMargen,
   agregarVerMasSiFalta,
   CLASE_MARGEN,
   conBloqueo,
   confirmar,
+  crearBotonCerrar,
   crearBuscador,
+  crearIcono,
   crearMiniatura,
   el,
   estadoStock,
+  filtrarChipsConResultados,
   formatoFechaHora,
   LIMITE_LISTA,
   limpiar,
   mostrarErrorCarga,
   mostrarModal,
+  sustantivoCantidad,
   textoPrecioVenta,
   toast
 } from "../ui.js";
@@ -52,8 +57,8 @@ const ETIQUETA_MOVIMIENTO = {
   "anulacion-compra": { texto: "Anul. compra", clase: "badge-aviso" }
 };
 
-function unidadTexto(prod) {
-  return prod?.formaVenta === "kilo" ? "kg" : "unidades";
+function unidadTexto(prod, cantidad = 2) {
+  return prod?.formaVenta === "kilo" ? "kg" : sustantivoCantidad(cantidad, "unidad", "unidades");
 }
 
 function esProvisorio(p) {
@@ -81,11 +86,10 @@ export function render(contenedor) {
   let busqueda = "";
   let limiteVisible = LIMITE_LISTA;
 
-  const zonaAviso = el("div", {});
   const zonaControles = el("div", {});
   const zonaLista = el("div", {});
 
-  contenedor.append(zonaAviso, zonaControles, zonaLista);
+  contenedor.append(zonaControles, zonaLista);
 
   async function cargarDatos() {
     try {
@@ -132,7 +136,7 @@ export function render(contenedor) {
     const actualizarVista = () => {
       lblCant.textContent =
         modo === "bultos"
-          ? `Cantidad de bultos (1 bulto = ${formatoCantidad(unidadesPorCompra)} ${unidadTexto(prod)})`
+          ? `Cantidad de bultos (1 bulto = ${formatoCantidad(unidadesPorCompra)} ${unidadTexto(prod, unidadesPorCompra)})`
           : `Cantidad en ${unidadTexto(prod)}`;
       inpCant.inputMode = modo === "sueltas" && esKilo ? "decimal" : "numeric";
 
@@ -144,9 +148,9 @@ export function render(contenedor) {
       const sumar = modo === "bultos" ? redondearCantidad(cant * unidadesPorCompra) : cant;
       const nuevoStock = redondearCantidad(Number(prod.stock || 0) + sumar);
       if (modo === "bultos") {
-        vistaPrevia.textContent = `${formatoCantidad(cant)} ${cant === 1 ? "bulto" : "bultos"} = ${formatoCantidad(sumar)} ${unidadTexto(prod)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
+        vistaPrevia.textContent = `${formatoCantidad(cant)} ${sustantivoCantidad(cant, "bulto")} = ${formatoCantidad(sumar)} ${unidadTexto(prod, sumar)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
       } else {
-        vistaPrevia.textContent = `+${formatoCantidad(sumar)} ${unidadTexto(prod)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
+        vistaPrevia.textContent = `+${formatoCantidad(sumar)} ${unidadTexto(prod, sumar)} → Nuevo stock: ${formatoCantidad(nuevoStock)}`;
       }
     };
 
@@ -179,7 +183,7 @@ export function render(contenedor) {
     inpCant.addEventListener("input", actualizarVista);
     actualizarVista();
 
-    const btnCancelar = el("button", { type: "button", className: "btn btn-suave", onClick: () => cerrar() }, "Cancelar");
+    const btnCancelar = el("button", { type: "button", className: "btn btn-suave", onClick: () => intentarCerrar() }, "Cancelar");
     const btnGuardar = el("button", { type: "submit", className: "btn btn-primario" }, "Ingresar stock");
     let procesando = false;
 
@@ -213,7 +217,7 @@ export function render(contenedor) {
           if (inpNuevoCompra.value.trim() !== "") {
             const parsedCompra = parsearPesos(inpNuevoCompra.value);
             if (parsedCompra === null || !Number.isFinite(parsedCompra) || parsedCompra < 0) {
-              toast("El precio de compra debe ser 0 o mayor", "aviso");
+              toast("El costo debe ser 0 o mayor", "aviso");
               inpNuevoCompra.focus();
               return;
             }
@@ -222,7 +226,7 @@ export function render(contenedor) {
 
           const motivoDefecto =
             modo === "bultos"
-              ? `Ingreso ${formatoCantidad(cant)} ${cant === 1 ? "bulto" : "bultos"}`
+              ? `Ingreso ${formatoCantidad(cant)} ${sustantivoCantidad(cant, "bulto")}`
               : "Ingreso de stock";
           const motivo = inpMotivo.value.trim() || motivoDefecto;
 
@@ -232,7 +236,8 @@ export function render(contenedor) {
             await conBloqueo(btnGuardar, async () => {
               await moverStock(prod.id, unidadesSumar, "ingreso", motivo, { compraPrecio: nuevoCompra });
               cerrar();
-              toast(`+${formatoCantidad(unidadesSumar)} ${unidadTexto(prod)} agregadas`, "exito");
+              const sufijoAgregado = esKilo ? "agregados" : sustantivoCantidad(unidadesSumar, "agregada");
+              toast(`+${formatoCantidad(unidadesSumar)} ${unidadTexto(prod, unidadesSumar)} ${sufijoAgregado}`, "exito");
               await cargarDatos();
             });
           } catch (err) {
@@ -246,7 +251,7 @@ export function render(contenedor) {
       el(
         "p",
         { className: "texto-suave", style: "margin-top:0;" },
-        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(prod.stock)} ${unidadTexto(prod)}`
+        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(prod.stock)} ${unidadTexto(prod, Number(prod.stock))}`
       ),
       el(
         "div",
@@ -268,7 +273,13 @@ export function render(contenedor) {
       el(
         "div",
         { className: "grupo-campo" },
-        el("label", {}, tieneBultos ? "Nuevo precio compra del bulto ($)" : "Nuevo precio de compra ($)"),
+        el(
+          "label",
+          {},
+          tieneBultos
+            ? (esKilo ? "Nuevo costo del saco ($)" : "Nuevo costo del bulto ($)")
+            : (esKilo ? "Nuevo costo por kg ($)" : "Nuevo costo por unidad ($)")
+        ),
         inpNuevoCompra,
         el("div", { className: "texto-ayuda" }, "Déjalo vacío si no cambió.")
       ),
@@ -276,7 +287,7 @@ export function render(contenedor) {
       el("div", { className: "modal-acciones" }, btnCancelar, btnGuardar)
     );
 
-    const { cerrar } = mostrarModal({ titulo: "Ingresar stock", contenido: form });
+    const { cerrar, intentarCerrar } = mostrarModal({ titulo: "Ingresar stock", contenido: form, avisarSiCambia: true });
     inpCant.focus();
   }
 
@@ -379,7 +390,7 @@ export function render(contenedor) {
     actualizarVista();
     inpCantidad.addEventListener("input", actualizarVista);
 
-    const btnCancelar = el("button", { type: "button", className: "btn btn-suave", onClick: () => cerrar() }, "Cancelar");
+    const btnCancelar = el("button", { type: "button", className: "btn btn-suave", onClick: () => intentarCerrar() }, "Cancelar");
     const btnGuardar = el("button", { type: "submit", className: "btn btn-primario" }, "Guardar ajuste");
     let procesando = false;
 
@@ -462,7 +473,7 @@ export function render(contenedor) {
       el(
         "p",
         { className: "texto-suave", style: "margin-top:0;" },
-        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(stockActual)} ${unidadTexto(prod)}`
+        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(stockActual)} ${unidadTexto(prod, stockActual)}`
       ),
       filaModo,
       el("div", { className: "grupo-campo" }, lblCampo, inpCantidad, vistaPrevia),
@@ -470,7 +481,7 @@ export function render(contenedor) {
       el("div", { className: "modal-acciones" }, btnCancelar, btnGuardar)
     );
 
-    const { cerrar } = mostrarModal({ titulo: "Ajustar stock", contenido: form });
+    const { cerrar, intentarCerrar } = mostrarModal({ titulo: "Ajustar stock", contenido: form, avisarSiCambia: true });
     inpCantidad.focus();
   }
 
@@ -482,7 +493,7 @@ export function render(contenedor) {
       el(
         "p",
         { className: "texto-suave", style: "margin-top:0;" },
-        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(prod.stock)} ${unidadTexto(prod)}`
+        `${prod.nombre}${prod.variante ? ` (${prod.variante})` : ""} · Stock actual: ${formatoCantidad(prod.stock)} ${unidadTexto(prod, Number(prod.stock))}`
       ),
       zona,
       el(
@@ -567,8 +578,14 @@ export function render(contenedor) {
       }
 
       for (const c of lista) {
+        const esKiloProd = prod.formaVenta === "kilo";
         const lineasProd = (c.lineas || []).filter((l) => l.productoId === prod.id);
         for (const l of lineasProd) {
+          const uBulto = Number(l.unidadesPorBulto) || 1;
+          const textoCompraLinea =
+            uBulto === 1
+              ? `Compra: ${formatoPesos(l.precioBulto)} ${esKiloProd ? "por kg" : "cada una"} · `
+              : `${esKiloProd ? "Saco" : "Bulto"}: ${formatoPesos(l.precioBulto)} (×${formatoCantidad(uBulto)}${esKiloProd ? " kg" : ""}) · `;
           zona.append(
             el(
               "div",
@@ -587,8 +604,8 @@ export function render(contenedor) {
               el(
                 "div",
                 { className: "texto-suave", style: "font-size:0.86rem;margin-top:4px;" },
-                `Bulto: ${formatoPesos(l.precioBulto)} (×${formatoCantidad(l.unidadesPorBulto)}) · `,
-                el("strong", { style: "color:var(--texto);" }, `Costo/u: ${formatoPesos(Math.round(Number(l.costoUnitarioNuevo) || 0))}`)
+                textoCompraLinea,
+                el("strong", { style: "color:var(--texto);" }, `Costo ${esKiloProd ? "por kg" : "por unidad"}: ${formatoPesos(Math.round(Number(l.costoUnitarioNuevo) || 0))}`)
               )
             )
           );
@@ -655,18 +672,20 @@ export function render(contenedor) {
 
     function renderPreviaFoto() {
       limpiar(previaFotoCaja);
-      previaFotoCaja.append(
-        crearMiniatura(
-          { nombre: inpNombre.value.trim() || estadoForm.nombre, foto: estadoForm.foto },
-          "foto-campo-previa"
-        )
-      );
+      if (esFotoValida(estadoForm.foto)) {
+        previaFotoCaja.append(
+          crearMiniatura(
+            { nombre: inpNombre.value.trim() || estadoForm.nombre, foto: estadoForm.foto },
+            "foto-campo-previa"
+          )
+        );
+      } else {
+        previaFotoCaja.append(
+          el("div", { className: "foto-campo-previa", "aria-hidden": "true" }, crearIcono("camara"))
+        );
+      }
       btnQuitarFoto.hidden = !estadoForm.foto;
     }
-
-    inpNombre.addEventListener("input", () => {
-      if (!estadoForm.foto) renderPreviaFoto();
-    });
 
     inpFoto.addEventListener("change", async () => {
       const archivo = inpFoto.files?.[0];
@@ -743,7 +762,7 @@ export function render(contenedor) {
       "select",
       { className: "campo" },
       el("option", { value: "venta", selected: estadoForm.tipo === "venta" }, "Venta"),
-      el("option", { value: "insumo", selected: estadoForm.tipo === "insumo" }, "Insumo (uso interno)")
+      el("option", { value: "insumo", selected: estadoForm.tipo === "insumo" }, "Uso del local")
     );
 
     const selForma = el(
@@ -755,8 +774,16 @@ export function render(contenedor) {
     );
 
     const esKiloInicial = estadoForm.formaVenta === "kilo";
+    const esBultoInicial = Number(estadoForm.unidadesPorCompra) > 1;
     const lblStock = el("label", {}, esKiloInicial ? "Stock actual (kg)" : "Stock actual");
     const lblStockMin = el("label", {}, esKiloInicial ? "Stock mínimo (kg)" : "Stock mínimo");
+    const lblCompra = el(
+      "label",
+      {},
+      esKiloInicial
+        ? (esBultoInicial ? "Costo del saco ($)" : "Costo por kg ($)")
+        : (esBultoInicial ? "Costo del bulto ($)" : "Costo por unidad ($)")
+    );
     const lblUnidades = el("label", {}, esKiloInicial ? "Kg por compra" : "Unidades por compra");
     const lblGastos = el("label", {}, esKiloInicial ? "Gastos por kg" : "Gastos por unidad de venta");
     const lblVenta = el("label", {}, esKiloInicial ? "Precio por kg ($)" : "Precio de venta ($)");
@@ -833,16 +860,22 @@ export function render(contenedor) {
     const actualizarEtiquetasForma = () => {
       const esKilo = selForma.value === "kilo";
       const modo = esKilo ? "decimal" : "numeric";
+      const uCompra = parsearCantidad(inpUnidades.value);
+      const esBulto = uCompra !== null && Number.isFinite(uCompra) && uCompra > 1;
       inpStock.inputMode = modo;
       inpStockMin.inputMode = modo;
       lblStock.textContent = esKilo ? "Stock actual (kg)" : "Stock actual";
       lblStockMin.textContent = esKilo ? "Stock mínimo (kg)" : "Stock mínimo";
+      lblCompra.textContent = esKilo
+        ? (esBulto ? "Costo del saco ($)" : "Costo por kg ($)")
+        : (esBulto ? "Costo del bulto ($)" : "Costo por unidad ($)");
       lblUnidades.textContent = esKilo ? "Kg por compra" : "Unidades por compra";
       lblGastos.textContent = esKilo ? "Gastos por kg" : "Gastos por unidad de venta";
       lblVenta.textContent = esKilo ? "Precio por kg ($)" : "Precio de venta ($)";
       grupoPack.style.display = esKilo ? "none" : "";
     };
     selForma.addEventListener("change", actualizarEtiquetasForma);
+    inpUnidades.addEventListener("input", actualizarEtiquetasForma);
 
     const inpNota = el("textarea", { className: "campo", rows: 2 }, estadoForm.nota);
 
@@ -1039,9 +1072,12 @@ export function render(contenedor) {
                   const stockActual = Number(base.stock) || 0;
                   const mensaje =
                     stockActual > 0
-                      ? `Tiene ${formatoCantidad(stockActual)} unidades en stock. ¿Eliminar "${base.nombre}" definitivamente?`
+                      ? `Tiene ${formatoCantidad(stockActual)} ${unidadTexto(base, stockActual)} en stock. ¿Eliminar "${base.nombre}" definitivamente?`
                       : `¿Eliminar "${base.nombre}" definitivamente?`;
-                  const ok = await confirmar(mensaje, "Eliminar producto");
+                  const ok = await confirmar(mensaje, "Eliminar producto", {
+                    textoConfirmar: "Eliminar",
+                    peligro: true
+                  });
                   if (!ok) return;
                   await borrar("productos", base.id);
                   cerrar();
@@ -1059,8 +1095,9 @@ export function render(contenedor) {
     }
 
     function limpiarErroresForm(raizForm) {
-      for (const nodo of raizForm.querySelectorAll(".campo-invalido")) {
+      for (const nodo of raizForm.querySelectorAll(".campo-invalido, [aria-invalid='true']")) {
         nodo.classList.remove("campo-invalido");
+        nodo.removeAttribute("aria-invalid");
       }
       for (const msg of raizForm.querySelectorAll(".error-campo")) {
         msg.remove();
@@ -1069,6 +1106,7 @@ export function render(contenedor) {
 
     function marcarError(campo, mensaje) {
       campo.classList.add("campo-invalido");
+      campo.setAttribute("aria-invalid", "true");
       const grupo = campo.closest(".grupo-campo");
       const aviso = el("div", { className: "error-campo" }, mensaje);
       if (grupo) {
@@ -1080,6 +1118,9 @@ export function render(contenedor) {
       const plegable = campo.closest("details");
       if (plegable) plegable.open = true;
       campo.focus();
+      if (typeof campo.scrollIntoView === "function") {
+        campo.scrollIntoView({ block: "center" });
+      }
     }
 
     const form = el(
@@ -1089,6 +1130,7 @@ export function render(contenedor) {
         onInput: (e) => {
           if (e.target && e.target.classList) {
             e.target.classList.remove("campo-invalido");
+            e.target.removeAttribute("aria-invalid");
             const grupo = e.target.closest(".grupo-campo");
             const err = grupo ? grupo.querySelector(".error-campo") : null;
             if (err) err.remove();
@@ -1151,7 +1193,7 @@ export function render(contenedor) {
 
           const compraParsed = parsearPesos(inpCompra.value);
           if (Number.isNaN(compraParsed) || (compraParsed !== null && compraParsed < 0)) {
-            marcarError(inpCompra, "El precio de compra no puede ser negativo ni inválido");
+            marcarError(inpCompra, "El costo no puede ser negativo ni inválido");
             return;
           }
           const compraPrecio = compraParsed ?? 0;
@@ -1330,7 +1372,7 @@ export function render(contenedor) {
           el(
             "div",
             { className: "fila-2" },
-            el("div", { className: "grupo-campo" }, el("label", {}, "Precio compra ($)"), inpCompra),
+            el("div", { className: "grupo-campo" }, lblCompra, inpCompra),
             el("div", { className: "grupo-campo" }, lblUnidades, inpUnidades)
           ),
           el(
@@ -1402,17 +1444,17 @@ export function render(contenedor) {
           el("div", { className: "grupo-campo" }, el("label", {}, "Nota"), inpNota)
         )
       ),
+      esEdicion ? zonaAccionesExtra : null,
       el(
         "div",
-        { className: "modal-acciones" },
-        el("button", { type: "button", className: "btn btn-suave", onClick: () => cerrar() }, "Cancelar"),
+        { className: "modal-acciones modal-acciones-fija" },
+        el("button", { type: "button", className: "btn btn-suave", onClick: () => intentarCerrar() }, "Cancelar"),
         btnGuardar
-      ),
-      esEdicion ? zonaAccionesExtra : null
+      )
     );
 
     const titulo = esVarianteNueva ? "Nueva variante" : esEdicion ? "Editar producto" : "Nuevo producto";
-    const { cerrar } = mostrarModal({ titulo, contenido: form });
+    const { cerrar, intentarCerrar } = mostrarModal({ titulo, contenido: form, avisarSiCambia: true });
   }
 
   function abrirAcciones(prod) {
@@ -1427,12 +1469,22 @@ export function render(contenedor) {
         texto
       );
     const subtitulo = [prod.variante, estadoStock(prod).texto, textoPrecioVenta(prod)].filter(Boolean).join(" · ");
-    mostrarModal({
-      titulo: prod.nombre,
+    const { cerrar } = mostrarModal({
+      titulo: null,
       contenido: el(
         "div",
         { className: "hoja-acciones" },
-        el("p", { className: "texto-suave hoja-acciones-sub" }, subtitulo),
+        el(
+          "div",
+          { className: "ficha-cabecera", style: "margin-bottom:4px;" },
+          el(
+            "div",
+            { className: "ficha-titulo-bloque" },
+            el("h2", { className: "modal-titulo", style: "margin:0;" }, prod.nombre),
+            el("p", { className: "texto-suave hoja-acciones-sub", style: "margin:4px 0 0;" }, subtitulo)
+          ),
+          crearBotonCerrar(() => cerrar())
+        ),
         opcion("+ Ingresar stock", () => abrirIngresoStock(prod), true),
         opcion("Editar producto", () => abrirFormulario(prod, false)),
         opcion("Ajustar stock", () => abrirAjustarStock(prod)),
@@ -1440,31 +1492,6 @@ export function render(contenedor) {
         opcion("Historial de compras", () => abrirHistorialCompras(prod))
       )
     });
-  }
-
-  function renderAviso() {
-    limpiar(zonaAviso);
-    const bajos = productos.filter(
-      (p) => p.activo !== false && Number(p.stock) <= Number(p.stockMinimo ?? 2)
-    ).length;
-
-    if (bajos > 0) {
-      zonaAviso.append(
-        el(
-          "button",
-          {
-            type: "button",
-            className: "aviso-stock",
-            onClick: () => {
-              filtroEstado = "stockBajo";
-              limiteVisible = LIMITE_LISTA;
-              renderTodo();
-            }
-          },
-          `⚠️ ${bajos} ${bajos === 1 ? "producto" : "productos"} con stock bajo (toca para ver)`
-        )
-      );
-    }
   }
 
   function renderControles() {
@@ -1475,15 +1502,21 @@ export function render(contenedor) {
       ["provisorios", "Por confirmar"],
       ["margenBajo", "Margen bajo"],
       ["perdida", "Pérdida"],
-      ["insumos", "Insumos"]
+      ["insumos", "Uso del local"]
     ];
+
+    const visibles = filtrarChipsConResultados(filtros, (id) =>
+      productos.filter((p) => cumpleFiltro(p, id)).length
+    );
+    if (filtroEstado !== "todos" && !visibles.some((f) => f.id === filtroEstado)) {
+      filtroEstado = "todos";
+    }
 
     const filaChips = el(
       "div",
       { className: "filtros-fila" },
-      filtros.map(([id, etiqueta]) => {
-        const cant = productos.filter((p) => cumpleFiltro(p, id)).length;
-        return el(
+      visibles.map(({ id, etiqueta, cantidad }) =>
+        el(
           "button",
           {
             type: "button",
@@ -1495,9 +1528,9 @@ export function render(contenedor) {
               renderLista();
             }
           },
-          `${etiqueta} (${cant})`
-        );
-      })
+          `${etiqueta} (${cantidad})`
+        )
+      )
     );
 
     const buscadorEl = crearBuscador({
@@ -1522,6 +1555,7 @@ export function render(contenedor) {
     );
 
     zonaControles.append(btnNuevo, el("div", { style: "margin-bottom:8px;" }, buscadorEl), filaChips);
+    activarDesvanecidoHorizontal(filaChips);
   }
 
   function renderLista() {
@@ -1609,7 +1643,7 @@ export function render(contenedor) {
               { className: "producto-fila-detalle" },
               el("span", { className: `producto-fila-stock ${stock.clase}` }, stock.texto),
               p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
-              p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Insumo") : null,
+              p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Uso del local") : null,
               p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null,
               badgeMargen
             )
@@ -1633,7 +1667,6 @@ export function render(contenedor) {
   }
 
   function renderTodo() {
-    renderAviso();
     renderControles();
     renderLista();
   }

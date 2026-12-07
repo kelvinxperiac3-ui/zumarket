@@ -170,3 +170,21 @@ export function buscarProductos(productos, consulta) {
 
   return filtrados.map((item) => item.prod);
 }
+
+/**
+ * En Vender, filtra por categoría solo cuando el buscador está vacío;
+ * al escribir una búsqueda busca en todos los productos.
+ * @param {Array<object>} productos
+ * @param {string} categoriaActiva
+ * @param {string} consulta
+ * @returns {Array<object>}
+ */
+export function filtrarProductosVenta(productos, categoriaActiva, consulta) {
+  const lista = Array.isArray(productos) ? productos : [];
+  const hayBusqueda = String(consulta ?? "").trim() !== "";
+  const base =
+    hayBusqueda || !categoriaActiva || categoriaActiva === "Todos"
+      ? lista
+      : lista.filter((p) => (p.categoria || "Aseo").trim() === categoriaActiva);
+  return buscarProductos(base, consulta);
+}

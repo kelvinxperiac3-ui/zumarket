@@ -1,4 +1,4 @@
-import { buscarProductos } from "../buscar.js";
+import { filtrarProductosVenta } from "../buscar.js";
 import {
   agregarLineaCarrito,
   cantidadEnCarrito,
@@ -24,16 +24,19 @@ import {
   parsearCantidad,
   parsearPesos,
   subtotalLinea,
-  totalesPorMetodo,
   totalesVenta
 } from "../precios.js";
 import {
+  activarDesvanecidoHorizontal,
   actualizarVistaPreviaMargen,
   agregarVerMasSiFalta,
   conBloqueo,
   confirmar,
+  crearBotonCerrar,
   crearBuscador,
+  crearIcono,
   crearMiniatura,
+  debeMostrarPrecioPorConfirmar,
   el,
   estadoStock,
   fechaLocalISO,
@@ -41,12 +44,44 @@ import {
   formatoHora,
   LIMITE_LISTA,
   limpiar,
+  montosRapidosEfectivo,
   mostrarErrorCarga,
   mostrarModal,
   rangoDiaLocalISO,
+  resumenCajaPorMetodo,
+  resumenGananciaVentas,
+  sustantivoCantidad,
   textoPrecioVenta,
+  textoSinCosto,
+  textoTotalCaja,
   toast
 } from "../ui.js";
+
+function textoDesgloseClaro(texto) {
+  return String(texto || "").replace(/\bc\/u\b/g, "cada uno");
+}
+
+const CLAVE_OCULTAR_CAJA = "zumarket-ocultar-caja";
+
+function leerCajaOculta() {
+  try {
+    return localStorage.getItem(CLAVE_OCULTAR_CAJA) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function guardarCajaOculta(oculto) {
+  try {
+    if (oculto) {
+      localStorage.setItem(CLAVE_OCULTAR_CAJA, "1");
+    } else {
+      localStorage.removeItem(CLAVE_OCULTAR_CAJA);
+    }
+  } catch {
+    // Si localStorage no está disponible, el estado sigue funcionando en memoria.
+  }
+}
 
 function pedirPrecioModal(producto) {
   return new Promise((resolve) => {
@@ -101,14 +136,15 @@ function pedirPrecioModal(producto) {
       el(
         "div",
         { className: "modal-acciones" },
-        el("button", { type: "button", className: "btn btn-suave", onClick: () => finalizar(null) }, "Cancelar"),
+        el("button", { type: "button", className: "btn btn-suave", onClick: () => intentarCerrar() }, "Cancelar"),
         el("button", { type: "submit", className: "btn btn-primario" }, "Usar precio")
       )
     );
 
-    const { cerrar } = mostrarModal({
+    const { cerrar, intentarCerrar } = mostrarModal({
       titulo: "Producto sin precio",
       contenido: form,
+      avisarSiCambia: true,
       alCerrar: () => {
         if (!resuelto) {
           resuelto = true;
@@ -256,7 +292,7 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
           el("span", {}, "Subtotal"),
           el("strong", { className: "ficha-subtotal-monto" }, formatoPesos(d.subtotal))
         ),
-        d.texto ? el("div", { className: "texto-suave ficha-desglose" }, d.texto) : null
+        d.texto ? el("div", { className: "texto-suave ficha-desglose" }, textoDesgloseClaro(d.texto)) : null
       );
 
       btnAgregar.textContent = `Agregar al carrito · ${formatoPesos(d.subtotal)}`;
@@ -267,9 +303,9 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
         if (stockDisp <= 0) {
           avisoStock.textContent = "Solo quedan 0 disponibles (el stock quedará negativo)";
         } else if (yaEnCarrito > 0) {
-          avisoStock.textContent = `Solo quedan ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""} (ya tienes ${formatoCantidad(yaEnCarrito)} en el carrito)`;
+          avisoStock.textContent = `Solo queda${stockDisp === 1 ? "" : "n"} ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""} (ya tienes ${formatoCantidad(yaEnCarrito)} en el carrito)`;
         } else {
-          avisoStock.textContent = `Solo quedan ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""}`;
+          avisoStock.textContent = `Solo queda${stockDisp === 1 ? "" : "n"} ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""}`;
         }
       } else {
         avisoStock.hidden = true;
@@ -326,20 +362,11 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
             { className: "item-meta", style: "margin-top:6px;" },
             el("span", { className: "ficha-precio" }, precioTexto),
             el("span", { className: `badge ${claseStock}` }, `Stock: ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""}`),
-            producto.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
+            debeMostrarPrecioPorConfirmar(producto) ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
             producto.pack ? el("span", { className: "badge badge-exito" }, `${producto.pack.unidades} x ${formatoPesos(producto.pack.precio)}`) : null
           )
         ),
-        el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-suave btn-chico ficha-cerrar",
-            "aria-label": "Cerrar",
-            onClick: () => finalizar(null)
-          },
-          "✕"
-        )
+        crearBotonCerrar(() => intentarCerrar())
       ),
       yaEnCarrito > 0
         ? el(
@@ -354,9 +381,10 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
       el("div", { style: "margin-top:14px;" }, btnAgregar)
     );
 
-    const { cerrar } = mostrarModal({
+    const { cerrar, intentarCerrar } = mostrarModal({
       titulo: null,
       contenido: form,
+      avisarSiCambia: true,
       alCerrar: () => {
         if (!resuelto) {
           resuelto = true;
@@ -375,30 +403,31 @@ function abrirModalCobrar(total, alConfirmar) {
     autocomplete: "off",
     enterkeyhint: "go",
     className: "campo",
-    placeholder: "Opcional, ej: 10.000"
+    placeholder: "Ej: 10.000"
   });
   const textoVuelto = el("div", { className: "vuelto-caja", hidden: true });
+  const btnConfirmar = el("button", { type: "submit", className: "btn btn-primario" }, "Confirmar venta");
 
-  const montosRapidos = [
-    [total, "Exacto"],
-    [1000, "$1.000"],
-    [2000, "$2.000"],
-    [5000, "$5.000"],
-    [10000, "$10.000"],
-    [20000, "$20.000"]
-  ];
+  const montosRapidos = montosRapidosEfectivo(total);
 
-  const actualizarVuelto = () => {
-    const val = parsearPesos(inputPaga.value);
-    if (val === null) {
-      textoVuelto.hidden = true;
-      textoVuelto.textContent = "";
+  const actualizarEstadoCobro = () => {
+    if (metodo !== "efectivo") {
+      btnConfirmar.disabled = false;
       return;
     }
-    if (!Number.isFinite(val) || val < 0) {
+    const raw = inputPaga.value.trim();
+    if (raw === "") {
+      textoVuelto.hidden = true;
+      textoVuelto.textContent = "";
+      btnConfirmar.disabled = false;
+      return;
+    }
+    const val = parsearPesos(raw);
+    if (val === null || !Number.isFinite(val) || val < 0) {
       textoVuelto.hidden = false;
       textoVuelto.className = "vuelto-caja falta";
       textoVuelto.textContent = "Monto inválido";
+      btnConfirmar.disabled = true;
       return;
     }
     const vuelto = val - total;
@@ -406,17 +435,19 @@ function abrirModalCobrar(total, alConfirmar) {
     if (vuelto >= 0) {
       textoVuelto.className = "vuelto-caja ok";
       textoVuelto.textContent = `Vuelto: ${formatoPesos(vuelto)}`;
+      btnConfirmar.disabled = false;
     } else {
       textoVuelto.className = "vuelto-caja falta";
       textoVuelto.textContent = `Faltan ${formatoPesos(Math.abs(vuelto))}`;
+      btnConfirmar.disabled = true;
     }
   };
-  inputPaga.addEventListener("input", actualizarVuelto);
+  inputPaga.addEventListener("input", actualizarEstadoCobro);
 
   const filaBilletes = el(
     "div",
     { className: "billetes-fila" },
-    montosRapidos.map(([monto, etiqueta]) =>
+    montosRapidos.map(({ monto, etiqueta }) =>
       el(
         "button",
         {
@@ -424,7 +455,7 @@ function abrirModalCobrar(total, alConfirmar) {
           className: "btn btn-suave btn-chico",
           onClick: () => {
             inputPaga.value = formatoMiles(monto);
-            actualizarVuelto();
+            actualizarEstadoCobro();
           }
         },
         etiqueta
@@ -445,6 +476,7 @@ function abrirModalCobrar(total, alConfirmar) {
   const opciones = [
     ["efectivo", "Efectivo"],
     ["transferencia", "Transferencia"],
+    ["tarjeta", "Tarjeta"],
     ["otro", "Otro"]
   ];
 
@@ -460,6 +492,7 @@ function abrirModalCobrar(total, alConfirmar) {
             onClick: () => {
               metodo = id;
               bloqueEfectivo.style.display = metodo === "efectivo" ? "flex" : "none";
+              actualizarEstadoCobro();
               renderMetodos();
             }
           },
@@ -477,12 +510,11 @@ function abrirModalCobrar(total, alConfirmar) {
       type: "button",
       className: "btn btn-suave",
       onClick: () => {
-        if (!guardando) cerrar();
+        if (!guardando) intentarCerrar();
       }
     },
     "Cancelar"
   );
-  const btnConfirmar = el("button", { type: "submit", className: "btn btn-primario" }, "Confirmar venta");
 
   const ejecutarConfirmacion = () => {
     if (guardando || btnConfirmar.disabled) return;
@@ -492,27 +524,13 @@ function abrirModalCobrar(total, alConfirmar) {
 
       if (metodo === "efectivo" && inputPaga.value.trim() !== "") {
         const val = parsearPesos(inputPaga.value);
-        if (val === null || !Number.isFinite(val) || val < 0) {
-          toast("Ingresa un monto pagado válido", "aviso");
+        if (val === null || !Number.isFinite(val) || val < 0 || val < total) {
+          actualizarEstadoCobro();
           inputPaga.focus();
           return;
         }
-        if (val < total) {
-          const faltan = total - val;
-          const registrarIgual = await confirmar(
-            `Faltan ${formatoPesos(faltan)} para cubrir el total. ¿Registrar igual?`,
-            "Pago menor al total"
-          );
-          if (!registrarIgual) {
-            inputPaga.focus();
-            return;
-          }
-          montoPagado = val;
-          vuelto = 0;
-        } else {
-          montoPagado = val;
-          vuelto = val - total;
-        }
+        montoPagado = val;
+        vuelto = val - total;
       }
 
       guardando = true;
@@ -542,12 +560,13 @@ function abrirModalCobrar(total, alConfirmar) {
     el("div", { className: "modal-acciones" }, btnCancelar, btnConfirmar)
   );
 
-  const { cerrar } = mostrarModal({ titulo: "Cobrar venta", contenido });
+  const { cerrar, intentarCerrar } = mostrarModal({ titulo: "Cobrar venta", contenido, avisarSiCambia: true });
 }
 
 const METODOS_PAGO = {
   efectivo: "Efectivo",
   transferencia: "Transferencia",
+  tarjeta: "Tarjeta",
   otro: "Otro"
 };
 
@@ -583,12 +602,12 @@ function confirmarAnulacionModal(venta, onConfirmar) {
         type: "button",
         className: "btn btn-suave",
         onClick: () => {
-          if (!procesando) finalizar(false);
+          if (!procesando) intentarCerrar();
         }
       },
       "Cancelar"
     );
-    const btnAnular = el("button", { type: "submit", className: "btn btn-peligro" }, "Anular venta");
+    const btnAnular = el("button", { type: "submit", className: "btn btn-peligro" }, "Anular");
 
     const form = el(
       "form",
@@ -614,10 +633,11 @@ function confirmarAnulacionModal(venta, onConfirmar) {
       el("div", { className: "modal-acciones" }, btnCancelar, btnAnular)
     );
 
-    const { cerrar } = mostrarModal({
+    const { cerrar, intentarCerrar } = mostrarModal({
       titulo: "Anular venta",
       contenido: form,
       apilar: true,
+      avisarSiCambia: true,
       alCerrar: () => {
         if (!resuelto) {
           resuelto = true;
@@ -639,6 +659,7 @@ export function render(contenedor, opciones = {}) {
   let procesandoVenta = false;
   let procesandoAnulacion = false;
   let carritoRestaurado = false;
+  let cajaOculta = leerCajaOculta();
   let vistaActiva = opciones?.ruta === "carrito" ? "carrito" : "vender";
   const carrito = [];
 
@@ -673,7 +694,7 @@ export function render(contenedor, opciones = {}) {
       const textoAviso =
         estado.dias === null
           ? "Guarda un respaldo de tus datos"
-          : `Último respaldo: hace ${estado.dias} días`;
+          : `Último respaldo: hace ${estado.dias} ${sustantivoCantidad(estado.dias, "día")}`;
 
       const btnGuardarAhora = el(
         "button",
@@ -839,6 +860,12 @@ export function render(contenedor, opciones = {}) {
     renderBarraCarrito(true);
   }
 
+  function refrescarCarritoUI() {
+    renderVistaCarrito();
+    renderLista();
+    renderBarraCarrito();
+  }
+
   function cambiarCantidadCarrito(index, nuevaCantidad) {
     const linea = carrito[index];
     if (!linea) return;
@@ -846,7 +873,11 @@ export function render(contenedor, opciones = {}) {
     const esKilo = prod.formaVenta === "kilo";
     const cant = parsearCantidad(nuevaCantidad);
 
-    if (cant === null || !Number.isFinite(cant) || cant <= 0) {
+    if (cant !== null && Number.isFinite(cant) && cant <= 0) {
+      quitarLineaCarrito(index);
+      return;
+    }
+    if (cant === null || !Number.isFinite(cant)) {
       toast("La cantidad debe ser mayor a 0", "aviso");
       renderVistaCarrito();
       return;
@@ -862,9 +893,7 @@ export function render(contenedor, opciones = {}) {
     if (prod.stock - cant < 0) {
       toast(`Stock insuficiente de ${prod.nombre} (quedará negativo)`, "aviso");
     }
-    renderVistaCarrito();
-    renderLista();
-    renderBarraCarrito();
+    refrescarCarritoUI();
   }
 
   function textoDetalleLinea(producto, cantidad) {
@@ -873,18 +902,16 @@ export function render(contenedor, opciones = {}) {
       return `${formatoPesos(producto.ventaPrecio)} /kg`;
     }
     if (d.packsCompletos > 0) {
-      return `${formatoPesos(d.precioUnitario)} c/u · ${d.texto}`;
+      return `${formatoPesos(d.precioUnitario)} cada uno · ${d.texto}`;
     }
-    return d.texto;
+    return textoDesgloseClaro(d.texto);
   }
 
   function quitarLineaCarrito(index) {
     const [quitada] = carrito.splice(index, 1);
     if (!quitada) return;
     guardarCarrito(carrito);
-    renderVistaCarrito();
-    renderLista();
-    renderBarraCarrito();
+    refrescarCarritoUI();
 
     toast("Quitado · Deshacer", "info", 4000, {
       alTocar: () => {
@@ -895,24 +922,32 @@ export function render(contenedor, opciones = {}) {
           carrito.splice(Math.min(index, carrito.length), 0, quitada);
           guardarCarrito(carrito);
         }
-        renderVistaCarrito();
-        renderLista();
-        renderBarraCarrito();
+        refrescarCarritoUI();
       }
     });
   }
 
-  async function vaciarCarrito() {
+  function vaciarCarrito() {
     if (carrito.length === 0) return;
-    if (carrito.length >= 2) {
-      const ok = await confirmar(`¿Vaciar los ${carrito.length} productos del carrito?`, "Vaciar carrito");
-      if (!ok) return;
-    }
+    const respaldoLineas = carrito.map((linea) => ({ ...linea }));
     carrito.length = 0;
     limpiarCarritoGuardado();
-    renderVistaCarrito();
-    renderLista();
-    renderBarraCarrito();
+    refrescarCarritoUI();
+
+    toast("Pedido vaciado · Deshacer", "info", 4000, {
+      alTocar: () => {
+        if (carrito.length === 0) {
+          reemplazarCarrito(respaldoLineas);
+        } else {
+          let combinado = carrito;
+          for (const linea of respaldoLineas) {
+            combinado = agregarLineaCarrito(combinado, linea.producto, linea.cantidad, linea.precioUsado);
+          }
+          reemplazarCarrito(combinado);
+        }
+        refrescarCarritoUI();
+      }
+    });
   }
 
   async function confirmarVenta({ metodoPago, montoPagado, vuelto }) {
@@ -965,11 +1000,13 @@ export function render(contenedor, opciones = {}) {
       if (window.location.hash !== "#vender") {
         window.location.hash = "#vender";
       }
-      const mensajeGuardado =
-        metodoPago === "efectivo" && vuelto !== null && vuelto !== undefined
-          ? `Venta guardada · Vuelto ${formatoPesos(vuelto)}`
-          : "Venta guardada";
-      toast(mensajeGuardado, "exito", 5000, { cerrarAlTocar: true });
+      renderVistaCarrito();
+      renderBarraCarrito();
+      const tieneVuelto = metodoPago === "efectivo" && vuelto !== null && vuelto !== undefined;
+      const mensajeGuardado = tieneVuelto
+        ? `Venta guardada · Vuelto ${formatoPesos(vuelto)}`
+        : "Venta guardada";
+      toast(mensajeGuardado, "exito", tieneVuelto ? 8000 : 5000, { cerrarAlTocar: true });
       await cargarDatos();
     } catch (err) {
       toast(`No se pudo guardar la venta: ${err.message}`, "peligro", 4000);
@@ -1021,10 +1058,19 @@ export function render(contenedor, opciones = {}) {
       )
     );
 
+    const ganDetalle = resumenGananciaVentas([venta]);
     const bloquePago = el("div", { className: "detalle-venta-totales" });
     bloquePago.append(
       el("div", { className: "detalle-fila" }, el("span", {}, "Total"), el("strong", {}, formatoPesos(venta.total))),
-      el("div", { className: "detalle-fila" }, el("span", {}, "Ganancia"), el("span", {}, formatoPesos(venta.ganancia)))
+      el(
+        "div",
+        { className: "detalle-fila" },
+        el("span", {}, "Ganancia"),
+        el("span", {}, ganDetalle.ganancia === null ? "—" : formatoPesos(ganDetalle.ganancia))
+      ),
+      ganDetalle.sinCosto > 0
+        ? el("div", { className: "texto-suave", style: "font-size:0.83rem;margin-top:4px;" }, textoSinCosto(ganDetalle.sinCosto))
+        : null
     );
     if (venta.montoPagado !== undefined && venta.montoPagado !== null) {
       bloquePago.append(
@@ -1153,7 +1199,8 @@ export function render(contenedor, opciones = {}) {
       try {
         const { desdeISO, hastaISO } = rangoDiaLocalISO(fechaSel);
         const lista = await ventasEntre(desdeISO, hastaISO);
-        const t = totalesPorMetodo(lista);
+        const t = resumenCajaPorMetodo(lista);
+        const ganCaja = resumenGananciaVentas(lista);
         const activas = lista.filter((v) => !v.anulada);
         const anuladas = lista.filter((v) => v.anulada);
 
@@ -1165,13 +1212,22 @@ export function render(contenedor, opciones = {}) {
             { className: "resumen-hoy" },
             el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Ventas"), el("div", { className: "valor" }, String(t.cantidad))),
             el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Vendido"), el("div", { className: "valor" }, formatoPesos(t.total))),
-            el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Ganancia"), el("div", { className: "valor" }, formatoPesos(t.ganancia)))
+            el(
+              "div",
+              { className: "resumen-dato" },
+              el("div", { className: "etiqueta" }, "Ganancia"),
+              el("div", { className: "valor" }, ganCaja.ganancia === null ? "—" : formatoPesos(ganCaja.ganancia))
+            )
           ),
+          ganCaja.sinCosto > 0
+            ? el("div", { className: "caja-nota-sin-costo" }, textoSinCosto(ganCaja.sinCosto))
+            : null,
           el(
             "div",
-            { className: "resumen-hoy" },
+            { className: "resumen-hoy resumen-hoy-metodos" },
             el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Efectivo"), el("div", { className: "valor" }, formatoPesos(t.efectivo))),
             el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Transferencia"), el("div", { className: "valor" }, formatoPesos(t.transferencia))),
+            el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Tarjeta"), el("div", { className: "valor" }, formatoPesos(t.tarjeta))),
             el("div", { className: "resumen-dato" }, el("div", { className: "etiqueta" }, "Otro"), el("div", { className: "valor" }, formatoPesos(t.otro)))
           )
         );
@@ -1250,7 +1306,7 @@ export function render(contenedor, opciones = {}) {
       )
     );
 
-    const { cerrar } = mostrarModal({ titulo: "Caja del día", contenido });
+    const { cerrar } = mostrarModal({ titulo: "Caja del día", contenido, anchoCompleto: true });
     actualizarSelector();
     cargarDia();
   }
@@ -1286,15 +1342,12 @@ export function render(contenedor, opciones = {}) {
         )
       );
     }
+    activarDesvanecidoHorizontal(zonaChips);
   }
 
   function renderLista() {
     limpiar(zonaLista);
-    const filtradosCat =
-      categoriaActiva === "Todos"
-        ? productos
-        : productos.filter((p) => (p.categoria || "Aseo").trim() === categoriaActiva);
-    const filtrados = buscarProductos(filtradosCat, busqueda);
+    const filtrados = filtrarProductosVenta(productos, categoriaActiva, busqueda);
 
     if (filtrados.length === 0) {
       zonaLista.append(el("div", { className: "vacio" }, "No hay productos que coincidan."));
@@ -1310,12 +1363,13 @@ export function render(contenedor, opciones = {}) {
       const { texto: textoStock, clase: claseStock } = estadoStock(prod);
       const sufijoKilo = prod.formaVenta === "kilo" ? " kg" : "";
 
+      const mostrarPorConfirmar = debeMostrarPrecioPorConfirmar(prod);
       const etiquetas =
-        prod.precioProvisorio || prod.pack
+        mostrarPorConfirmar || prod.pack
           ? el(
               "div",
               { className: "tarjeta-venta-etiquetas" },
-              prod.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
+              mostrarPorConfirmar ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
               prod.pack
                 ? el("span", { className: "badge badge-exito" }, `${prod.pack.unidades} x ${formatoPesos(prod.pack.precio)}`)
                 : null
@@ -1664,28 +1718,43 @@ export function render(contenedor, opciones = {}) {
 
   function renderCajaTop() {
     limpiar(zonaCajaTop);
-    const t = totalesPorMetodo(ventasHoy);
-    const pastilla = t.cantidad === 0
-      ? "Sin ventas"
-      : `${t.cantidad} ${t.cantidad === 1 ? "venta" : "ventas"}`;
+    const t = resumenCajaPorMetodo(ventasHoy);
 
-    zonaCajaTop.append(
+    const btnCaja = el(
+      "button",
+      {
+        type: "button",
+        className: "btn-caja-hoy",
+        onClick: abrirModalCaja
+      },
+      el("span", { className: "caja-hoy-etiqueta" }, "Caja de hoy"),
       el(
-        "button",
-        {
-          type: "button",
-          className: "btn-caja-hoy",
-          onClick: abrirModalCaja
-        },
-        el(
-          "div",
-          { className: "caja-hoy-izq" },
-          el("span", { className: "caja-hoy-etiqueta" }, "Caja de hoy"),
-          el("strong", { className: "caja-hoy-total" }, formatoPesos(t.total))
-        ),
-        el("span", { className: "caja-hoy-pastilla" }, pastilla)
+        "span",
+        { className: "caja-hoy-der" },
+        el("strong", { className: "caja-hoy-total" }, textoTotalCaja(t.total, cajaOculta)),
+        el("span", { className: "caja-hoy-flecha", "aria-hidden": "true" }, "›")
       )
     );
+
+    const btnOjo = el(
+      "button",
+      {
+        type: "button",
+        className: "btn-caja-ojo",
+        "aria-label": cajaOculta ? "Mostrar total" : "Ocultar total",
+        "aria-pressed": cajaOculta ? "true" : "false",
+        onClick: () => {
+          const enfocado = document.activeElement === btnOjo;
+          cajaOculta = !cajaOculta;
+          guardarCajaOculta(cajaOculta);
+          renderCajaTop();
+          if (enfocado) zonaCajaTop.querySelector(".btn-caja-ojo")?.focus();
+        }
+      },
+      crearIcono(cajaOculta ? "ojoTachado" : "ojo")
+    );
+
+    zonaCajaTop.append(btnCaja, btnOjo);
   }
 
   function renderTodo() {

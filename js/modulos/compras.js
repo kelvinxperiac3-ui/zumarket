@@ -26,6 +26,7 @@ import {
   conBloqueo,
   confirmar,
   crearBuscador,
+  crearIcono,
   el,
   fechaLocalISO,
   formatoFechaHora,
@@ -33,6 +34,7 @@ import {
   limpiar,
   mostrarErrorCarga,
   mostrarModal,
+  sustantivoCantidad,
   toast
 } from "../ui.js";
 
@@ -62,6 +64,17 @@ function formatoFleteUnit(monto) {
   if (val <= 0) return "$0";
   const r = redondearFleteUnitario(val);
   return Number.isInteger(r) ? formatoPesos(r) : `$${String(r).replace(".", ",")}`;
+}
+
+function textoUnidadCompra(esKilo, cantidad = 2) {
+  return esKilo ? "kg" : sustantivoCantidad(cantidad, "unidad", "unidades");
+}
+
+function lineaUsaBultos(prod, linea) {
+  if (linea?.mostrarBultos) return true;
+  const uProd = Number(prod?.unidadesPorCompra) > 0 ? Number(prod.unidadesPorCompra) : 1;
+  const uLinea = parsearCantidad(linea?.unidadesPorBultoTexto);
+  return uProd > 1 || (uLinea !== null && Number.isFinite(uLinea) && uLinea > 1);
 }
 
 function leerBorrador() {
@@ -159,6 +172,7 @@ export function render(contenedor) {
   }
 
   function abrirDetalleCompra(compra) {
+    const porId = construirMapaProductos();
     const zonaAcciones = el("div", { className: "modal-acciones" });
     const zonaAnular = el("div", { style: "margin-top:12px;" });
 
@@ -166,9 +180,17 @@ export function render(contenedor) {
       "div",
       { className: "detalle-venta-items" },
       (compra.lineas || []).map((l) => {
+        const prod = porId.get(l.productoId);
+        const esKilo = prod?.formaVenta === "kilo";
+        const uBulto = Number(l.unidadesPorBulto) || 1;
+        const cantBultos = Number(l.bultos) || 0;
         const costoAntes = formatoPesos(Math.round(Number(l.costoUnitarioAnterior) || 0));
         const costoDespues = formatoPesos(Math.round(Number(l.costoUnitarioNuevo) || 0));
         const fleteU = Number(l.fletePorUnidad) || 0;
+        const detalleLinea =
+          uBulto === 1
+            ? `${formatoCantidad(cantBultos)} ${textoUnidadCompra(esKilo, cantBultos)} a ${formatoPesos(l.precioBulto)} ${esKilo ? "por kg" : "cada una"}`
+            : `${formatoCantidad(cantBultos)} × ${formatoCantidad(uBulto)} a ${formatoPesos(l.precioBulto)} por ${esKilo ? "saco" : "bulto"}`;
         return el(
           "div",
           { className: "detalle-compra-item" },
@@ -185,8 +207,8 @@ export function render(contenedor) {
           el(
             "div",
             { className: "texto-suave", style: "font-size:0.86rem;margin-top:2px;" },
-            `${formatoCantidad(l.bultos)} × ${formatoCantidad(l.unidadesPorBulto)} a ${formatoPesos(l.precioBulto)} c/bulto`,
-            fleteU > 0 ? ` · Flete ${formatoFleteUnit(fleteU)}/u` : ""
+            detalleLinea,
+            fleteU > 0 ? ` · Envío ${formatoFleteUnit(fleteU)} ${esKilo ? "por kg" : "por unidad"}` : ""
           ),
           el(
             "div",
@@ -243,7 +265,7 @@ export function render(contenedor) {
                     }
                   })
               },
-              "Confirmar anulación"
+              "Anular"
             );
             zonaAnular.append(
               el(
@@ -287,7 +309,7 @@ export function render(contenedor) {
         { className: "texto-suave", style: "margin-bottom:8px;font-size:0.92rem;" },
         el("div", {}, el("strong", {}, "Proveedor: "), compra.proveedor || "Sin proveedor"),
         el("div", {}, el("strong", {}, "Fecha: "), formatoFechaHora(compra.fecha)),
-        compra.documento ? el("div", {}, el("strong", {}, "Documento: "), compra.documento) : null
+        compra.documento ? el("div", {}, el("strong", {}, "N° de boleta o factura: "), compra.documento) : null
       ),
       compra.anulada
         ? el(
@@ -309,7 +331,7 @@ export function render(contenedor) {
         el(
           "div",
           { className: "detalle-fila" },
-          el("span", {}, "Flete"),
+          el("span", {}, "Costo de envío"),
           el("span", {}, formatoPesos(compra.flete || 0))
         ),
         el(
@@ -369,7 +391,7 @@ export function render(contenedor) {
         }
       },
       tieneBorrador
-        ? `Continuar compra en borrador (${borrador.lineas?.length || 0} productos)`
+        ? `Continuar compra en borrador (${borrador.lineas?.length || 0} ${sustantivoCantidad(borrador.lineas?.length || 0, "producto")})`
         : "+ Nueva compra"
     );
 
@@ -380,7 +402,7 @@ export function render(contenedor) {
       el(
         "strong",
         {},
-        `${comprasMes} ${comprasMes === 1 ? "compra" : "compras"} · ${formatoPesos(totalMes)}`
+        `${comprasMes} ${sustantivoCantidad(comprasMes, "compra")} · ${formatoPesos(totalMes)}`
       )
     );
 
@@ -412,7 +434,7 @@ export function render(contenedor) {
                 "div",
                 { className: "texto-suave", style: "font-size:0.85rem;margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;" },
                 el("span", {}, formatoFechaCorta(c.fecha)),
-                el("span", {}, `· ${cantLineas} ${cantLineas === 1 ? "producto" : "productos"}`),
+                el("span", {}, `· ${cantLineas} ${sustantivoCantidad(cantLineas, "producto")}`),
                 c.anulada ? el("span", { className: "badge badge-peligro" }, "Anulada") : null
               )
             ),
@@ -481,7 +503,7 @@ export function render(contenedor) {
     const inpDocumento = el("input", {
       type: "text",
       className: "campo",
-      placeholder: "N° factura o boleta (opcional)",
+      placeholder: "Ej: 12345",
       value: borrador.documento || "",
       onInput: (e) => {
         borrador.documento = e.target.value;
@@ -494,7 +516,7 @@ export function render(contenedor) {
       inputmode: "numeric",
       autocomplete: "off",
       className: "campo",
-      placeholder: "0 (opcional)",
+      placeholder: "0",
       value: borrador.fleteTexto || "",
       onInput: (e) => {
         borrador.fleteTexto = e.target.value;
@@ -541,19 +563,27 @@ export function render(contenedor) {
 
       const prod = item.prod;
       const esKilo = prod.formaVenta === "kilo";
-      const unidadTxt = esKilo ? "kg" : "unidades";
+      const usaBultos = lineaUsaBultos(prod, item.ref);
 
       limpiar(refs.resumen);
 
       if (item.bultos <= 0 || item.unidadesPorBulto <= 0) {
         refs.resumen.append(
-          el("div", { className: "texto-suave" }, "Ingresa bultos y unidades válidos para calcular.")
+          el(
+            "div",
+            { className: "texto-suave" },
+            usaBultos
+              ? (esKilo ? "Ingresa sacos y kilos válidos para calcular." : "Ingresa bultos y unidades válidos para calcular.")
+              : "Ingresa una cantidad válida para calcular."
+          )
         );
         refs.zonaPrecioNuevo.hidden = true;
         return;
       }
 
       const sumaStock = redondearCantidad(item.bultos * item.unidadesPorBulto);
+      const unidadTxt = textoUnidadCompra(esKilo, sumaStock);
+      const subtotalLinea = subtotalLineaCompra(item);
       const costoAntes = costoUnitarioExacto(prod);
       const fleteUnitExacto = fletePorUnidad(parteFlete, item.bultos, item.unidadesPorBulto);
       const costoDespues = costoNuevoLinea(prod, item, parteFlete);
@@ -584,8 +614,13 @@ export function render(contenedor) {
       refs.resumen.append(
         el(
           "div",
-          { style: "font-weight:700;color:var(--primario-texto);" },
-          `Suma +${formatoCantidad(sumaStock)} ${unidadTxt}`
+          { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;" },
+          el(
+            "span",
+            { style: "font-weight:700;color:var(--primario-texto);" },
+            `Suma +${formatoCantidad(sumaStock)} ${unidadTxt}`
+          ),
+          el("strong", { style: "color:var(--texto);" }, `= ${formatoPesos(subtotalLinea)}`)
         ),
         el(
           "div",
@@ -596,7 +631,7 @@ export function render(contenedor) {
             ? el(
                 "span",
                 { className: "texto-suave" },
-                ` (incluye flete ${formatoPesos(parteFlete)} · ${formatoFleteUnit(fleteUnitExacto)}/u)`
+                ` (incluye envío ${formatoPesos(parteFlete)} · ${formatoFleteUnit(fleteUnitExacto)} ${esKilo ? "por kg" : "por unidad"})`
               )
             : null
         ),
@@ -611,15 +646,18 @@ export function render(contenedor) {
       if (mostrarAlerta) {
         refs.zonaPrecioNuevo.hidden = false;
         limpiar(refs.alertaMargen);
-        if (nivelActual === "perdida") {
-          refs.alertaMargen.className = "compra-aviso compra-aviso-peligro";
-          refs.alertaMargen.textContent = `🚨 Con tu precio actual (${formatoPesos(prod.ventaPrecio)}), quedas con pérdida.`;
-        } else if (nivelActual === "bajo") {
-          refs.alertaMargen.className = "compra-aviso compra-aviso-bajo";
-          refs.alertaMargen.textContent = `⚠️ Con tu precio actual (${formatoPesos(prod.ventaPrecio)}), el margen baja de 20%.`;
+        const mensajeAlerta =
+          nivelActual === "perdida"
+            ? `Con tu precio actual (${formatoPesos(prod.ventaPrecio)}), quedas con pérdida.`
+            : nivelActual === "bajo"
+              ? `Con tu precio actual (${formatoPesos(prod.ventaPrecio)}), el margen baja de 20%.`
+              : "";
+        if (mensajeAlerta) {
+          refs.alertaMargen.className =
+            nivelActual === "perdida" ? "compra-aviso compra-aviso-peligro" : "compra-aviso compra-aviso-bajo";
+          refs.alertaMargen.append(crearIcono("alerta", "icono icono-chico"), el("span", {}, mensajeAlerta));
         } else {
           refs.alertaMargen.className = "";
-          refs.alertaMargen.textContent = "";
         }
 
         limpiar(refs.previsualizacionNuevoPrecio);
@@ -666,7 +704,7 @@ export function render(contenedor) {
         el(
           "div",
           { className: "detalle-fila" },
-          el("span", {}, "Flete"),
+          el("span", {}, "Costo de envío"),
           el("strong", {}, formatoPesos(totales.flete))
         ),
         el(
@@ -683,6 +721,7 @@ export function render(contenedor) {
       if (!prod) return null;
 
       const esKilo = prod.formaVenta === "kilo";
+      const usaBultos = lineaUsaBultos(prod, linea);
 
       const inpBultos = el("input", {
         type: "text",
@@ -708,6 +747,20 @@ export function render(contenedor) {
         recalcularTodo();
       });
 
+      const textoEquivalencia = (valorTexto) => {
+        const cant = parsearCantidad(valorTexto);
+        const mostrar = valorTexto || "0";
+        return esKilo
+          ? `1 saco = ${mostrar} kg`
+          : `1 bulto = ${mostrar} ${sustantivoCantidad(cant, "unidad", "unidades")}`;
+      };
+
+      const lblEquivalencia = el(
+        "div",
+        { className: "texto-ayuda" },
+        textoEquivalencia(linea.unidadesPorBultoTexto)
+      );
+
       const inpUnidades = el("input", {
         type: "text",
         inputmode: esKilo ? "decimal" : "numeric",
@@ -716,21 +769,11 @@ export function render(contenedor) {
         value: linea.unidadesPorBultoTexto,
         onInput: (e) => {
           linea.unidadesPorBultoTexto = e.target.value;
-          lblEquivalencia.textContent = esKilo
-            ? `1 saco = ${e.target.value || "0"} kg`
-            : `1 bulto = ${e.target.value || "0"} unidades`;
+          lblEquivalencia.textContent = textoEquivalencia(e.target.value);
           guardarBorrador(borrador);
           recalcularTodo();
         }
       });
-
-      const lblEquivalencia = el(
-        "div",
-        { className: "texto-ayuda" },
-        esKilo
-          ? `1 saco = ${linea.unidadesPorBultoTexto || "0"} kg`
-          : `1 bulto = ${linea.unidadesPorBultoTexto || "0"} unidades`
-      );
 
       const inpPrecioBulto = el("input", {
         type: "text",
@@ -777,6 +820,85 @@ export function render(contenedor) {
 
       refsLineas[idx] = { resumen, alertaMargen, zonaPrecioNuevo, previsualizacionNuevoPrecio };
 
+      const etiquetaCantidad = usaBultos
+        ? (esKilo ? "Cantidad de sacos" : "Bultos")
+        : (esKilo ? "Kilos comprados" : "Cantidad");
+      const ariaRestar = usaBultos ? (esKilo ? "Restar saco" : "Restar bulto") : "Restar cantidad";
+      const ariaSumar = usaBultos ? (esKilo ? "Sumar saco" : "Sumar bulto") : "Sumar cantidad";
+      const etiquetaPrecio = usaBultos
+        ? (esKilo ? "Precio por saco ($)" : "Precio por bulto ($)")
+        : (esKilo ? "Precio por kg ($)" : "Precio por unidad ($)");
+
+      const bloqueCantidad = el(
+        "div",
+        { className: "grupo-campo", style: "margin-bottom:8px;" },
+        el("label", {}, etiquetaCantidad),
+        el(
+          "div",
+          { className: "ficha-cantidad-fila" },
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-suave btn-chico",
+              "aria-label": ariaRestar,
+              onClick: () => ajustarBultos(-1)
+            },
+            "−"
+          ),
+          inpBultos,
+          el(
+            "button",
+            {
+              type: "button",
+              className: "btn btn-suave btn-chico",
+              "aria-label": ariaSumar,
+              onClick: () => ajustarBultos(1)
+            },
+            "+"
+          )
+        )
+      );
+
+      const bloquePrecioYUnidades = usaBultos
+        ? el(
+            "div",
+            { className: "fila-2" },
+            el(
+              "div",
+              { className: "grupo-campo", style: "margin-bottom:8px;" },
+              el("label", {}, esKilo ? "Kg por saco" : "Unidades por bulto"),
+              inpUnidades,
+              lblEquivalencia
+            ),
+            el(
+              "div",
+              { className: "grupo-campo", style: "margin-bottom:8px;" },
+              el("label", {}, etiquetaPrecio),
+              inpPrecioBulto
+            )
+          )
+        : el(
+            "div",
+            { className: "grupo-campo", style: "margin-bottom:8px;" },
+            el("label", {}, etiquetaPrecio),
+            inpPrecioBulto,
+            el(
+              "button",
+              {
+                type: "button",
+                className: "compra-btn-enlace",
+                onClick: () => {
+                  linea.mostrarBultos = true;
+                  guardarBorrador(borrador);
+                  renderLineas();
+                  recalcularTodo();
+                }
+              },
+              esKilo ? "¿Llegó en sacos?" : "¿Llegó en bulto o caja?"
+            )
+          );
+
       return el(
         "div",
         { className: "tarjeta compra-linea-tarjeta" },
@@ -805,53 +927,8 @@ export function render(contenedor) {
             "✕"
           )
         ),
-        el(
-          "div",
-          { className: "grupo-campo", style: "margin-bottom:8px;" },
-          el("label", {}, esKilo ? "Sacos o kilos" : "Bultos"),
-          el(
-            "div",
-            { className: "ficha-cantidad-fila" },
-            el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                "aria-label": "Restar bulto",
-                onClick: () => ajustarBultos(-1)
-              },
-              "−"
-            ),
-            inpBultos,
-            el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                "aria-label": "Sumar bulto",
-                onClick: () => ajustarBultos(1)
-              },
-              "+"
-            )
-          )
-        ),
-        el(
-          "div",
-          { className: "fila-2" },
-          el(
-            "div",
-            { className: "grupo-campo", style: "margin-bottom:8px;" },
-            el("label", {}, esKilo ? "Kg por saco" : "Unid. por bulto"),
-            inpUnidades,
-            lblEquivalencia
-          ),
-          el(
-            "div",
-            { className: "grupo-campo", style: "margin-bottom:8px;" },
-            el("label", {}, esKilo ? "Precio por saco/kg ($)" : "Precio por bulto ($)"),
-            inpPrecioBulto
-          )
-        ),
+        bloqueCantidad,
+        bloquePrecioYUnidades,
         resumen,
         zonaPrecioNuevo
       );
@@ -890,7 +967,7 @@ export function render(contenedor) {
             "div",
             { className: "tarjeta", style: "padding:10px 12px;margin-bottom:8px;" },
             el("span", { className: "texto-suave" }, "No se encontró ese producto. "),
-            el("a", { href: "#productos", style: "font-weight:700;color:var(--primario-texto);" }, "Créalo primero en Productos")
+            el("a", { href: "#productos", className: "enlace-accion" }, "Créalo primero en Productos")
           )
         );
         return;
@@ -898,6 +975,12 @@ export function render(contenedor) {
 
       const lista = el("div", { className: "lista-productos", style: "margin-bottom:10px;" });
       for (const p of matches) {
+        const uCompra = Number(p.unidadesPorCompra) > 0 ? Number(p.unidadesPorCompra) : 1;
+        const esKiloProd = p.formaVenta === "kilo";
+        const textoCostoMeta =
+          uCompra > 1
+            ? `Costo: ${formatoPesos(p.compraPrecio)} (${formatoCantidad(uCompra)} ${textoUnidadCompra(esKiloProd, uCompra)})`
+            : `Costo: ${formatoPesos(p.compraPrecio)} ${esKiloProd ? "por kg" : "cada una"}`;
         lista.append(
           el(
             "button",
@@ -909,7 +992,10 @@ export function render(contenedor) {
                 if (existente) {
                   const actual = parsearCantidad(existente.bultosTexto) || 0;
                   existente.bultosTexto = formatoCantidad(redondearCantidad(actual + 1));
-                  toast(`${p.nombre}: +1 bulto`, "info", 1600);
+                  const sufijoMas = lineaUsaBultos(p, existente)
+                    ? (esKiloProd ? "+1 saco" : "+1 bulto")
+                    : (esKiloProd ? "+1 kg" : "+1 unidad");
+                  toast(`${p.nombre}: ${sufijoMas}`, "info", 1600);
                 } else {
                   borrador.lineas.push(crearLineaDesdeProducto(p));
                 }
@@ -931,12 +1017,8 @@ export function render(contenedor) {
               el(
                 "div",
                 { className: "item-meta" },
-                el("span", {}, `Stock: ${formatoCantidad(p.stock)}`),
-                el(
-                  "span",
-                  {},
-                  `Compra: ${formatoPesos(p.compraPrecio)} / ${formatoCantidad(p.unidadesPorCompra || 1)}`
-                )
+                el("span", {}, `Stock: ${formatoCantidad(p.stock)}${esKiloProd ? " kg" : ""}`),
+                el("span", {}, textoCostoMeta)
               )
             ),
             el("span", { className: "badge badge-exito" }, "+ Agregar")
@@ -967,17 +1049,7 @@ export function render(contenedor) {
             guardando = true;
             try {
               const proveedor = inpProveedor.value.trim();
-              if (!proveedor) {
-                toast("Ingresa el nombre del proveedor", "aviso");
-                inpProveedor.focus();
-                return;
-              }
-              const fechaStr = inpFecha.value;
-              if (!fechaStr) {
-                toast("Selecciona la fecha de la compra", "aviso");
-                inpFecha.focus();
-                return;
-              }
+              const fechaStr = inpFecha.value || fechaLocalISO();
               if (!borrador.lineas || borrador.lineas.length === 0) {
                 toast("Agrega al menos un producto a la compra", "aviso");
                 return;
@@ -985,7 +1057,8 @@ export function render(contenedor) {
 
               const fleteParsed = parsearPesos(inpFlete.value);
               if (Number.isNaN(fleteParsed) || (fleteParsed !== null && fleteParsed < 0)) {
-                toast("El flete debe ser 0 o mayor", "aviso");
+                bloqueMasDatos.open = true;
+                toast("El costo de envío debe ser 0 o mayor", "aviso");
                 inpFlete.focus();
                 return;
               }
@@ -996,10 +1069,16 @@ export function render(contenedor) {
                 const prod = porId.get(l.productoId);
                 if (!prod) continue;
                 const esKilo = prod.formaVenta === "kilo";
+                const usaBultos = lineaUsaBultos(prod, l);
 
                 const bultos = parsearCantidad(l.bultosTexto);
                 if (bultos === null || !Number.isFinite(bultos) || bultos <= 0) {
-                  toast(`Ingresa bultos válidos (> 0) para ${prod.nombre}`, "aviso");
+                  toast(
+                    usaBultos
+                      ? `Ingresa ${esKilo ? "sacos" : "bultos"} válidos (> 0) para ${prod.nombre}`
+                      : `Ingresa una cantidad válida (> 0) para ${prod.nombre}`,
+                    "aviso"
+                  );
                   return;
                 }
 
@@ -1021,7 +1100,12 @@ export function render(contenedor) {
 
                 const precioBulto = parsearPesos(l.precioBultoTexto);
                 if (precioBulto === null || !Number.isFinite(precioBulto) || precioBulto < 0) {
-                  toast(`Ingresa un precio por bulto válido para ${prod.nombre}`, "aviso");
+                  toast(
+                    usaBultos
+                      ? `Ingresa un precio por ${esKilo ? "saco" : "bulto"} válido para ${prod.nombre}`
+                      : `Ingresa un precio válido para ${prod.nombre}`,
+                    "aviso"
+                  );
                   return;
                 }
 
@@ -1058,10 +1142,10 @@ export function render(contenedor) {
               const preciosActualizados = lineasConFlete.filter((l) => l.nuevoPrecioVenta > 0).length;
 
               const resumenConfirm =
-                `Proveedor: ${proveedor} · ` +
-                `${lineasConFlete.length} ${lineasConFlete.length === 1 ? "producto" : "productos"} · Total: ${formatoPesos(total)}` +
+                `Proveedor: ${proveedor || "Sin proveedor"} · ` +
+                `${lineasConFlete.length} ${sustantivoCantidad(lineasConFlete.length, "producto")} · Total: ${formatoPesos(total)}` +
                 (preciosActualizados > 0
-                  ? ` (actualizará precio de venta de ${preciosActualizados} ${preciosActualizados === 1 ? "producto" : "productos"})`
+                  ? ` (actualizará precio de venta de ${preciosActualizados} ${sustantivoCantidad(preciosActualizados, "producto")})`
                   : "");
 
               const ok = await confirmar(resumenConfirm, "Guardar compra");
@@ -1101,8 +1185,16 @@ export function render(contenedor) {
         type: "button",
         className: "btn btn-suave btn-chico",
         onClick: async () => {
-          if (borrador.lineas.length > 0 || inpProveedor.value.trim() !== "") {
-            const ok = await confirmar("¿Descartar este borrador de compra?", "Descartar compra");
+          if (
+            borrador.lineas.length > 0 ||
+            inpProveedor.value.trim() !== "" ||
+            inpDocumento.value.trim() !== "" ||
+            inpFlete.value.trim() !== ""
+          ) {
+            const ok = await confirmar("¿Descartar este borrador de compra?", "Descartar compra", {
+              textoConfirmar: "Descartar",
+              peligro: true
+            });
             if (!ok) return;
           }
           limpiarBorrador();
@@ -1139,18 +1231,24 @@ export function render(contenedor) {
       btnDescartar
     );
 
-    const tarjetaDatos = el(
-      "div",
-      { className: "tarjeta" },
-      datalistProveedores,
-      el("div", { className: "grupo-campo" }, el("label", {}, "Proveedor *"), inpProveedor),
+    const bloqueMasDatos = el(
+      "details",
+      { className: "form-plegable" },
+      el(
+        "summary",
+        {},
+        el("span", { className: "form-plegable-titulo" }, "Más datos (opcional)"),
+        el("span", { className: "form-plegable-ayuda" }, "Proveedor, fecha, boleta o factura y costo de envío")
+      ),
       el(
         "div",
-        { className: "fila-2" },
+        { className: "form-plegable-cuerpo" },
+        datalistProveedores,
+        el("div", { className: "grupo-campo" }, el("label", {}, "Proveedor"), inpProveedor),
         el("div", { className: "grupo-campo" }, el("label", {}, "Fecha"), inpFecha),
-        el("div", { className: "grupo-campo" }, el("label", {}, "N° doc (opcional)"), inpDocumento)
-      ),
-      el("div", { className: "grupo-campo", style: "margin-bottom:0;" }, el("label", {}, "Flete / despacho total ($)"), inpFlete)
+        el("div", { className: "grupo-campo" }, el("label", {}, "N° de boleta o factura"), inpDocumento),
+        el("div", { className: "grupo-campo" }, el("label", {}, "Costo de envío ($)"), inpFlete)
+      )
     );
 
     const tarjetaBuscador = el(
@@ -1162,16 +1260,16 @@ export function render(contenedor) {
         "div",
         { className: "texto-ayuda", style: "margin-top:6px;" },
         "¿No aparece el producto? ",
-        el("a", { href: "#productos", style: "color:var(--primario-texto);font-weight:600;" }, "Créalo primero en Productos")
+        el("a", { href: "#productos", className: "enlace-accion" }, "Créalo primero en Productos")
       )
     );
 
     zonaPrincipal.append(
       cabeceraForm,
-      tarjetaDatos,
       tarjetaBuscador,
       zonaResultados,
       zonaLineas,
+      bloqueMasDatos,
       zonaTotales,
       el("div", { style: "margin-bottom:12px;" }, btnGuardar)
     );
