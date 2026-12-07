@@ -1472,7 +1472,7 @@ export function render(contenedor) {
     const filtros = [
       ["todos", "Todos"],
       ["stockBajo", "Stock bajo"],
-      ["provisorios", "Provisorios"],
+      ["provisorios", "Por confirmar"],
       ["margenBajo", "Margen bajo"],
       ["perdida", "Pérdida"],
       ["insumos", "Insumos"]
@@ -1608,7 +1608,7 @@ export function render(contenedor) {
               "div",
               { className: "producto-fila-detalle" },
               el("span", { className: `producto-fila-stock ${stock.clase}` }, stock.texto),
-              p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
+              p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
               p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Insumo") : null,
               p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null,
               badgeMargen

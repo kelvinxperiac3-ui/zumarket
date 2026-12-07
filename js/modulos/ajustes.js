@@ -19,16 +19,18 @@ export function render(contenedor) {
     try {
       const estado = await leerEstadoCuidado();
       limpiar(zonaEstado);
-      let textoRespaldo = "Último respaldo: Nunca";
+      let textoRespaldo = "Último respaldo: nunca";
       if (estado.diasSinRespaldo !== null) {
         textoRespaldo =
           estado.diasSinRespaldo === 0
-            ? "Último respaldo: hoy (hace 0 días)"
+            ? "Último respaldo: hoy"
             : `Último respaldo: hace ${estado.diasSinRespaldo} ${estado.diasSinRespaldo === 1 ? "día" : "días"}`;
       }
       zonaEstado.append(
         el("div", {}, textoRespaldo),
-        el("div", {}, `Datos protegidos por el celular: ${estado.persistente ? "sí" : "no"}`)
+        el("div", {}, estado.persistente
+          ? "El celular cuida tus datos"
+          : "El celular podría borrar tus datos si se llena: guarda respaldos seguido")
       );
     } catch {
       // Si falla la lectura de estado, la pantalla sigue operativa.

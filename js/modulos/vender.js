@@ -326,7 +326,7 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
             { className: "item-meta", style: "margin-top:6px;" },
             el("span", { className: "ficha-precio" }, precioTexto),
             el("span", { className: `badge ${claseStock}` }, `Stock: ${formatoCantidad(stockDisp)}${esKilo ? " kg" : ""}`),
-            producto.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
+            producto.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
             producto.pack ? el("span", { className: "badge badge-exito" }, `${producto.pack.unidades} x ${formatoPesos(producto.pack.precio)}`) : null
           )
         ),
@@ -672,8 +672,8 @@ export function render(contenedor, opciones = {}) {
 
       const textoAviso =
         estado.dias === null
-          ? "Aún no has guardado un respaldo"
-          : `Hace ${estado.dias} días que no guardas un respaldo`;
+          ? "Guarda un respaldo de tus datos"
+          : `Último respaldo: hace ${estado.dias} días`;
 
       const btnGuardarAhora = el(
         "button",
@@ -691,20 +691,22 @@ export function render(contenedor, opciones = {}) {
               }
             })
         },
-        "Guardar ahora"
+        "Guardar"
       );
 
       const btnMasTarde = el(
         "button",
         {
           type: "button",
-          className: "btn btn-suave btn-chico",
+          className: "btn btn-suave btn-chico aviso-respaldo-cerrar",
+          "aria-label": "Más tarde",
+          title: "Más tarde",
           onClick: async () => {
             await posponerAvisoRespaldo();
             limpiar(zonaAvisoRespaldo);
           }
         },
-        "Más tarde"
+        "✕"
       );
 
       zonaAvisoRespaldo.append(
@@ -1313,7 +1315,7 @@ export function render(contenedor, opciones = {}) {
           ? el(
               "div",
               { className: "tarjeta-venta-etiquetas" },
-              prod.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
+              prod.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Precio por confirmar") : null,
               prod.pack
                 ? el("span", { className: "badge badge-exito" }, `${prod.pack.unidades} x ${formatoPesos(prod.pack.precio)}`)
                 : null

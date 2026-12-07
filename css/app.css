@@ -1565,7 +1565,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .aviso-respaldo {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1587,6 +1587,11 @@ input[type="search"]::-webkit-search-cancel-button {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.aviso-respaldo-cerrar {
+  min-width: 36px;
+  padding-inline: 0;
 }
 
 .caja-selector-dia {
