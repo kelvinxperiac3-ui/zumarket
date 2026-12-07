@@ -1312,7 +1312,7 @@ export function render(contenedor, opciones = {}) {
         el(
           "div",
           { className: "barra-carrito-resumen" },
-          `🛒 ${cantidadProductos} ${cantidadProductos === 1 ? "producto" : "productos"} · ${formatoPesos(total)}`
+          `${cantidadProductos} ${cantidadProductos === 1 ? "producto" : "productos"} · ${formatoPesos(total)}`
         ),
         el(
           "button",
@@ -1590,7 +1590,7 @@ export function render(contenedor, opciones = {}) {
           className: "btn btn-suave btn-caja-hoy",
           onClick: abrirModalCaja
         },
-        el("span", { style: "font-weight:700;" }, "🧾 Caja de hoy"),
+        el("span", { style: "font-weight:700;" }, "Caja de hoy"),
         el("span", { className: "texto-suave", style: "font-size:0.9rem;" }, resumen)
       )
     );

@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161513" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -18,35 +19,42 @@
 </head>
 <body>
   <header class="cabecera">
-    <div class="cabecera-marca">
-      <img src="icono.svg" alt="" class="cabecera-logo" width="28" height="28">
-      <span class="cabecera-titulo">Zumarket</span>
-    </div>
+    <button type="button" id="menu-btn" class="cabecera-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-lateral">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <h1 id="cabecera-titulo" class="cabecera-titulo">Vender</h1>
     <span id="estado-conexion" class="estado-conexion" aria-live="polite"></span>
   </header>
+
+  <div id="menu-fondo" class="menu-fondo"></div>
+  <nav id="menu-lateral" class="menu-lateral" aria-label="Secciones" inert>
+    <div class="menu-cabecera">
+      <span class="menu-marca"><img src="icono.svg" alt="" width="28" height="28">Zumarket</span>
+      <button type="button" id="menu-cerrar" class="menu-cerrar" aria-label="Cerrar menú">
+        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <a href="#vender" class="nav-btn" data-ruta="vender">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="17" cy="19" r="2"/><path d="M17 17H6V3H4"/><path d="m6 5 14 1-1 7H6"/></svg>
+      <span>Vender</span>
+    </a>
+    <a href="#productos" class="nav-btn" data-ruta="productos">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3"/><path d="m12 12 8-4.5M12 12v9M12 12 4 7.5M16 5.25l-8 4.5"/></svg>
+      <span>Productos</span>
+    </a>
+    <a href="#compras" class="nav-btn" data-ruta="compras">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3V6a1 1 0 0 1 1-1h9v12m-4 0h6m4 0h2v-6h-8m0-5h5l3 5"/></svg>
+      <span>Compras</span>
+    </a>
+    <a href="#ajustes" class="nav-btn" data-ruta="ajustes">
+      <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37 1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span>Ajustes</span>
+    </a>
+  </nav>
 
   <div id="banda-actualizacion" class="banda-actualizacion" hidden role="status" aria-live="polite"></div>
 
   <main id="app" class="contenido-principal"></main>
-
-  <nav id="nav-inferior" class="nav-inferior" aria-label="Navegación principal">
-    <a href="#vender" class="nav-btn" data-ruta="vender">
-      <span class="nav-icono" aria-hidden="true">🛒</span>
-      <span class="nav-texto">Vender</span>
-    </a>
-    <a href="#productos" class="nav-btn" data-ruta="productos">
-      <span class="nav-icono" aria-hidden="true">📦</span>
-      <span class="nav-texto">Productos</span>
-    </a>
-    <a href="#compras" class="nav-btn" data-ruta="compras">
-      <span class="nav-icono" aria-hidden="true">🚚</span>
-      <span class="nav-texto">Compras</span>
-    </a>
-    <a href="#ajustes" class="nav-btn" data-ruta="ajustes">
-      <span class="nav-icono" aria-hidden="true">⚙️</span>
-      <span class="nav-texto">Ajustes</span>
-    </a>
-  </nav>
 
   <div id="toast-contenedor" class="toast-contenedor" aria-live="polite"></div>
   <div id="modal-raiz"></div>

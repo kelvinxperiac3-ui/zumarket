@@ -27,17 +27,65 @@ function obtenerRutaActual() {
   return RUTAS[hash] ? hash : "vender";
 }
 
+const TITULOS = {
+  vender: "Vender",
+  productos: "Productos",
+  compras: "Compras",
+  ajustes: "Ajustes"
+};
+
 function actualizarNav(modulo) {
-  const botones = document.querySelectorAll("#nav-inferior .nav-btn");
+  const botones = document.querySelectorAll("#menu-lateral .nav-btn");
   for (const btn of botones) {
-    btn.classList.toggle("activo", btn.dataset.ruta === modulo);
+    const activo = btn.dataset.ruta === modulo;
+    btn.classList.toggle("activo", activo);
+    if (activo) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   }
+  const titulo = document.getElementById("cabecera-titulo");
+  if (titulo) titulo.textContent = TITULOS[modulo] || "Zumarket";
 }
 
+// Menú lateral: se abre con el botón de arriba y se cierra con la X,
+// tocando afuera, con Esc o al elegir una sección.
+function menuAbierto() {
+  return document.body.classList.contains("menu-abierto");
+}
+
+function abrirMenu() {
+  const menu = document.getElementById("menu-lateral");
+  document.body.classList.add("menu-abierto");
+  menu.inert = false;
+  document.getElementById("menu-btn").setAttribute("aria-expanded", "true");
+  (menu.querySelector(".nav-btn.activo") || menu.querySelector(".nav-btn"))?.focus();
+}
+
+function cerrarMenu({ devolverFoco = true } = {}) {
+  if (!menuAbierto()) return;
+  document.body.classList.remove("menu-abierto");
+  document.getElementById("menu-lateral").inert = true;
+  const boton = document.getElementById("menu-btn");
+  boton.setAttribute("aria-expanded", "false");
+  if (devolverFoco) boton.focus();
+}
+
+function iniciarMenu() {
+  document.getElementById("menu-btn").addEventListener("click", abrirMenu);
+  document.getElementById("menu-cerrar").addEventListener("click", () => cerrarMenu());
+  document.getElementById("menu-fondo").addEventListener("click", () => cerrarMenu());
+  document.getElementById("menu-lateral").addEventListener("click", (e) => {
+    if (e.target.closest(".nav-btn")) cerrarMenu({ devolverFoco: false });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && menuAbierto()) cerrarMenu();
+  });
+}
+
+// La app funciona sin internet: solo se avisa cuando no hay conexión.
 function actualizarEstadoConexion() {
   const badge = document.getElementById("estado-conexion");
   if (!badge) return;
-  badge.textContent = navigator.onLine ? "En línea" : "Sin internet";
+  badge.textContent = navigator.onLine ? "" : "Sin internet";
 }
 
 function navegar() {
@@ -47,6 +95,7 @@ function navegar() {
     return;
   }
   const modulo = obtenerModuloDeRuta(ruta);
+  cerrarMenu({ devolverFoco: false });
   actualizarNav(modulo);
   const contenedor = document.getElementById("app");
 
@@ -66,6 +115,7 @@ function navegar() {
 
 async function iniciar() {
   iniciarActualizacionSW();
+  iniciarMenu();
   actualizarEstadoConexion();
   window.addEventListener("online", actualizarEstadoConexion);
   window.addEventListener("offline", actualizarEstadoConexion);
