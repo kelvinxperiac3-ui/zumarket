@@ -35,6 +35,7 @@ import {
   crearBuscador,
   crearMiniatura,
   el,
+  estadoStock,
   fechaLocalISO,
   formatoFechaHora,
   formatoHora,
@@ -43,6 +44,7 @@ import {
   mostrarErrorCarga,
   mostrarModal,
   rangoDiaLocalISO,
+  textoPrecioVenta,
   toast
 } from "../ui.js";
 
@@ -1300,20 +1302,11 @@ export function render(contenedor, opciones = {}) {
     const visibles = filtrados.slice(0, limiteVisible);
     for (const prod of visibles) {
       const sinStock = Number(prod.stock) <= 0;
-      const stockBajo = Number(prod.stock) <= Number(prod.stockMinimo ?? 2);
-      const precioTexto =
-        prod.ventaPrecio === null || prod.ventaPrecio === undefined
-          ? "Sin precio"
-          : formatoPesos(prod.ventaPrecio) + (prod.formaVenta === "kilo" ? " /kg" : "");
+      const precioTexto = textoPrecioVenta(prod);
 
       const enCarrito = cantidadEnCarrito(carrito, prod.id);
+      const { texto: textoStock, clase: claseStock } = estadoStock(prod);
       const sufijoKilo = prod.formaVenta === "kilo" ? " kg" : "";
-      const textoStock = sinStock
-        ? "Sin stock"
-        : stockBajo
-          ? `¡Quedan ${formatoCantidad(prod.stock)}${sufijoKilo}!`
-          : `${formatoCantidad(prod.stock)}${sufijoKilo} en stock`;
-      const claseStock = sinStock ? "peligro" : stockBajo ? "bajo" : "";
 
       const etiquetas =
         prod.precioProvisorio || prod.pack

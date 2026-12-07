@@ -32,11 +32,13 @@ import {
   crearBuscador,
   crearMiniatura,
   el,
+  estadoStock,
   formatoFechaHora,
   LIMITE_LISTA,
   limpiar,
   mostrarErrorCarga,
   mostrarModal,
+  textoPrecioVenta,
   toast
 } from "../ui.js";
 
@@ -1413,6 +1415,33 @@ export function render(contenedor) {
     const { cerrar } = mostrarModal({ titulo, contenido: form });
   }
 
+  function abrirAcciones(prod) {
+    const opcion = (texto, accion, primaria = false) =>
+      el(
+        "button",
+        {
+          type: "button",
+          className: `btn ${primaria ? "btn-primario" : "btn-suave"} btn-ancho`,
+          onClick: accion
+        },
+        texto
+      );
+    const subtitulo = [prod.variante, estadoStock(prod).texto, textoPrecioVenta(prod)].filter(Boolean).join(" · ");
+    mostrarModal({
+      titulo: prod.nombre,
+      contenido: el(
+        "div",
+        { className: "hoja-acciones" },
+        el("p", { className: "texto-suave hoja-acciones-sub" }, subtitulo),
+        opcion("+ Ingresar stock", () => abrirIngresoStock(prod), true),
+        opcion("Editar producto", () => abrirFormulario(prod, false)),
+        opcion("Ajustar stock", () => abrirAjustarStock(prod)),
+        opcion("Historial de stock", () => abrirHistorialStock(prod)),
+        opcion("Historial de compras", () => abrirHistorialCompras(prod))
+      )
+    });
+  }
+
   function renderAviso() {
     limpiar(zonaAviso);
     const bajos = productos.filter(
@@ -1534,28 +1563,36 @@ export function render(contenedor) {
       );
 
       for (const p of itemsVisibles) {
-        const costo = costoUnitario(p);
-        const gan = gananciaUnitaria(p);
-        const mar = margenPorcentaje(p);
-        const nivel = nivelMargen(p);
-        const stockBajo = Number(p.stock) <= Number(p.stockMinimo ?? 2);
+        const stock = estadoStock(p);
+        const nombreVisible = items.length > 1 && p.variante ? p.variante : p.nombre;
+        const verMargen = filtroEstado === "margenBajo" || filtroEstado === "perdida";
 
-        let badgeMargen;
-        if (nivel === "sin-precio") {
-          badgeMargen = el("span", { className: `badge ${CLASE_MARGEN[nivel]}` }, "Sin precio");
-        } else {
+        let badgeMargen = null;
+        if (verMargen && nivelMargen(p) !== "sin-precio") {
+          const gan = gananciaUnitaria(p);
+          const mar = margenPorcentaje(p);
           const textoMargen = mar !== null ? ` (${formatoPorcentaje(mar)})` : "";
-          const textoGan = gan < 0
-            ? `Pierde ${formatoPesos(Math.abs(gan))}${textoMargen}`
-            : `Gana ${formatoPesos(gan)}${textoMargen}`;
-          badgeMargen = el("span", { className: `badge ${CLASE_MARGEN[nivel]}` }, textoGan);
+          badgeMargen = el(
+            "span",
+            { className: `badge ${CLASE_MARGEN[nivelMargen(p)]}` },
+            gan < 0 ? `Pierde ${formatoPesos(Math.abs(gan))}${textoMargen}` : `Gana ${formatoPesos(gan)}${textoMargen}`
+          );
         }
 
+        const abrir = () => abrirAcciones(p);
         const fila = el(
           "div",
           {
             className: `producto-fila ${p.activo === false ? "inactivo" : ""}`,
-            onClick: () => abrirFormulario(p, false)
+            role: "button",
+            tabindex: "0",
+            onClick: abrir,
+            onKeydown: (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                abrir();
+              }
+            }
           },
           crearMiniatura(p, "producto-miniatura"),
           el(
@@ -1563,81 +1600,24 @@ export function render(contenedor) {
             { className: "producto-fila-cuerpo" },
             el(
               "div",
-              { style: "display:flex;justify-content:space-between;align-items:flex-start;gap:8px;" },
-              el(
-                "div",
-                {},
-                el("strong", {}, items.length > 1 && p.variante ? p.variante : p.nombre),
-                items.length === 1 && p.variante ? el("span", { className: "texto-suave" }, ` · ${p.variante}`) : null
-              ),
-              el(
-                "span",
-                { className: `badge ${stockBajo ? "badge-aviso" : "badge-neutro"}` },
-                `Stock: ${p.stock}`
-              )
+              { className: "producto-fila-nombre" },
+              nombreVisible,
+              items.length === 1 && p.variante ? el("span", { className: "texto-suave" }, ` · ${p.variante}`) : null
             ),
             el(
               "div",
-              { className: "producto-numeros" },
-              el("span", {}, `Venta: ${p.ventaPrecio == null ? "Sin precio" : formatoPesos(p.ventaPrecio)}`),
-              el("span", { className: "texto-suave" }, `Costo: ${formatoPesos(costo)}`),
-              badgeMargen,
+              { className: "producto-fila-detalle" },
+              el("span", { className: `producto-fila-stock ${stock.clase}` }, stock.texto),
               p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
               p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Insumo") : null,
-              p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null
-            ),
-            el(
-              "div",
-              { className: "producto-acciones" },
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-suave btn-chico",
-                  onClick: (e) => {
-                    e.stopPropagation();
-                    abrirIngresoStock(p);
-                  }
-                },
-                "+ Ingresar stock"
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-suave btn-chico",
-                  onClick: (e) => {
-                    e.stopPropagation();
-                    abrirAjustarStock(p);
-                  }
-                },
-                "Ajustar stock"
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-suave btn-chico",
-                  onClick: (e) => {
-                    e.stopPropagation();
-                    abrirHistorialStock(p);
-                  }
-                },
-                "Historial"
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  className: "btn btn-suave btn-chico",
-                  onClick: (e) => {
-                    e.stopPropagation();
-                    abrirHistorialCompras(p);
-                  }
-                },
-                "Historial de compras"
-              )
+              p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null,
+              badgeMargen
             )
+          ),
+          el(
+            "div",
+            { className: `producto-fila-precio${p.ventaPrecio == null ? " sin-precio" : ""}` },
+            textoPrecioVenta(p)
           )
         );
         cajaGrupo.append(fila);

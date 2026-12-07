@@ -2,6 +2,7 @@ import { normalizarTexto } from "./buscar.js";
 import { esFotoValida } from "./fotos.js";
 import {
   costoUnitario,
+  formatoCantidad,
   formatoPesos,
   formatoPorcentaje,
   gananciaUnitaria,
@@ -54,6 +55,31 @@ export function inicialesProducto(nombre) {
   const palabras = String(nombre || "").trim().split(/\s+/).filter(Boolean);
   if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
   return String(nombre || "").trim().slice(0, 2).toUpperCase() || "?";
+}
+
+/**
+ * Texto del precio de venta («Sin precio» si falta; «/kg» si se vende por kilo).
+ * @param {{ ventaPrecio?: number|null, formaVenta?: string }} prod
+ * @returns {string}
+ */
+export function textoPrecioVenta(prod) {
+  if (prod.ventaPrecio === null || prod.ventaPrecio === undefined) return "Sin precio";
+  return formatoPesos(prod.ventaPrecio) + (prod.formaVenta === "kilo" ? " /kg" : "");
+}
+
+/**
+ * Cuánto stock queda, dicho en palabras, y su clase: "" normal, "bajo" o "peligro" (sin stock).
+ * @param {{ stock?: number, stockMinimo?: number, formaVenta?: string }} prod
+ * @returns {{ texto: string, clase: string }}
+ */
+export function estadoStock(prod) {
+  const stock = Number(prod.stock) || 0;
+  const sufijo = prod.formaVenta === "kilo" ? " kg" : "";
+  if (stock <= 0) return { texto: "Sin stock", clase: "peligro" };
+  if (stock <= Number(prod.stockMinimo ?? 2)) {
+    return { texto: `¡Quedan ${formatoCantidad(stock)}${sufijo}!`, clase: "bajo" };
+  }
+  return { texto: `${formatoCantidad(stock)}${sufijo} en stock`, clase: "" };
 }
 
 /**
