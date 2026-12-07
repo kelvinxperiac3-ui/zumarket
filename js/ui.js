@@ -1,4 +1,5 @@
 import { normalizarTexto } from "./buscar.js";
+import { esFotoValida } from "./fotos.js";
 import {
   costoUnitario,
   formatoPesos,
@@ -42,6 +43,40 @@ export function el(tag, attrs = {}, ...hijos) {
 
 export function limpiar(nodo) {
   nodo.replaceChildren();
+}
+
+/**
+ * Devuelve hasta dos iniciales en mayúscula a partir del nombre del producto.
+ * @param {string} nombre
+ * @returns {string}
+ */
+export function inicialesProducto(nombre) {
+  const palabras = String(nombre || "").trim().split(/\s+/).filter(Boolean);
+  if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
+  return String(nombre || "").trim().slice(0, 2).toUpperCase() || "?";
+}
+
+/**
+ * Crea una miniatura con la foto del producto (si es válida) o sus iniciales.
+ * @param {{ nombre?: string, foto?: string|null }|null|undefined} producto
+ * @param {string} [clase]
+ * @returns {HTMLElement}
+ */
+export function crearMiniatura(producto, clase = "tarjeta-venta-ini") {
+  if (esFotoValida(producto?.foto)) {
+    return el("img", {
+      className: `${clase} miniatura-foto`,
+      src: producto.foto,
+      alt: "",
+      loading: "lazy",
+      decoding: "async"
+    });
+  }
+  return el(
+    "div",
+    { className: clase, "aria-hidden": "true" },
+    inicialesProducto(producto?.nombre)
+  );
 }
 
 export function fechaLocalISO(fecha = new Date()) {

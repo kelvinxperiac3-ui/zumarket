@@ -1,4 +1,5 @@
 import { buscarProductos } from "../buscar.js";
+import { achicarFoto, esFotoValida } from "../fotos.js";
 import {
   borrar,
   comprasDeProducto,
@@ -29,6 +30,7 @@ import {
   conBloqueo,
   confirmar,
   crearBuscador,
+  crearMiniatura,
   el,
   formatoFechaHora,
   LIMITE_LISTA,
@@ -616,12 +618,82 @@ export function render(contenedor) {
       ventaPrecio: base.ventaPrecio ?? "",
       pack: base.pack ? { ...base.pack } : null,
       nota: base.nota || "",
-      activo: base.activo !== false
+      activo: base.activo !== false,
+      foto: esFotoValida(base.foto) ? base.foto : null
     };
 
     const vistaPrevia = el("div", { className: "vista-previa-cuentas" });
 
     const inpNombre = el("input", { type: "text", className: "campo", required: true, value: estadoForm.nombre });
+
+    const previaFotoCaja = el("div", { className: "foto-campo-previa-caja" });
+    const inpFoto = el("input", { type: "file", accept: "image/*", hidden: true });
+    const btnElegirFoto = el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-suave btn-chico",
+        onClick: () => inpFoto.click()
+      },
+      "Sacar o elegir foto"
+    );
+    const btnQuitarFoto = el(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-suave btn-chico",
+        hidden: !estadoForm.foto,
+        onClick: () => {
+          estadoForm.foto = null;
+          renderPreviaFoto();
+        }
+      },
+      "Quitar foto"
+    );
+
+    function renderPreviaFoto() {
+      limpiar(previaFotoCaja);
+      previaFotoCaja.append(
+        crearMiniatura(
+          { nombre: inpNombre.value.trim() || estadoForm.nombre, foto: estadoForm.foto },
+          "foto-campo-previa"
+        )
+      );
+      btnQuitarFoto.hidden = !estadoForm.foto;
+    }
+
+    inpNombre.addEventListener("input", () => {
+      if (!estadoForm.foto) renderPreviaFoto();
+    });
+
+    inpFoto.addEventListener("change", async () => {
+      const archivo = inpFoto.files?.[0];
+      if (!archivo) return;
+      btnElegirFoto.disabled = true;
+      try {
+        estadoForm.foto = await achicarFoto(archivo);
+        renderPreviaFoto();
+      } catch (err) {
+        toast(err?.message || "No se pudo procesar la foto", "peligro", 3500);
+      } finally {
+        btnElegirFoto.disabled = false;
+        inpFoto.value = "";
+      }
+    });
+
+    renderPreviaFoto();
+
+    const grupoFoto = el(
+      "div",
+      { className: "grupo-campo" },
+      el("label", {}, "Foto"),
+      el(
+        "div",
+        { className: "foto-campo" },
+        previaFotoCaja,
+        el("div", { className: "foto-campo-acciones" }, btnElegirFoto, btnQuitarFoto, inpFoto)
+      )
+    );
     const inpCodigo = el("input", { type: "text", className: "campo", value: estadoForm.codigo });
 
     const datalistGruposId = "datalist-grupos-productos";
@@ -1189,6 +1261,9 @@ export function render(contenedor) {
             creado: esEdicion && base.creado ? base.creado : ahora,
             actualizado: ahora
           };
+          if (esFotoValida(estadoForm.foto)) {
+            registro.foto = estadoForm.foto;
+          }
 
           procesandoGuardar = true;
           try {
@@ -1211,7 +1286,14 @@ export function render(contenedor) {
               await cargarDatos();
             });
           } catch (err) {
-            toast(`No se pudo guardar el producto: ${err.message}`, "peligro", 4000);
+            const sinEspacio = err?.name === "QuotaExceededError" || /quota/i.test(err?.message || "");
+            toast(
+              sinEspacio
+                ? "No hay espacio en el celular para guardar la foto"
+                : `No se pudo guardar el producto: ${err.message}`,
+              "peligro",
+              4500
+            );
           } finally {
             procesandoGuardar = false;
           }
@@ -1220,6 +1302,7 @@ export function render(contenedor) {
       barraStockEdicion,
       vistaPrevia,
       datalistGrupos,
+      grupoFoto,
       el("div", { className: "grupo-campo" }, el("label", {}, "Nombre *"), inpNombre),
       el(
         "div",
@@ -1443,81 +1526,86 @@ export function render(contenedor) {
             className: `producto-fila ${p.activo === false ? "inactivo" : ""}`,
             onClick: () => abrirFormulario(p, false)
           },
+          crearMiniatura(p, "producto-miniatura"),
           el(
             "div",
-            { style: "display:flex;justify-content:space-between;align-items:flex-start;gap:8px;" },
+            { className: "producto-fila-cuerpo" },
             el(
               "div",
-              {},
-              el("strong", {}, items.length > 1 && p.variante ? p.variante : p.nombre),
-              items.length === 1 && p.variante ? el("span", { className: "texto-suave" }, ` · ${p.variante}`) : null
+              { style: "display:flex;justify-content:space-between;align-items:flex-start;gap:8px;" },
+              el(
+                "div",
+                {},
+                el("strong", {}, items.length > 1 && p.variante ? p.variante : p.nombre),
+                items.length === 1 && p.variante ? el("span", { className: "texto-suave" }, ` · ${p.variante}`) : null
+              ),
+              el(
+                "span",
+                { className: `badge ${stockBajo ? "badge-aviso" : "badge-neutro"}` },
+                `Stock: ${p.stock}`
+              )
             ),
             el(
-              "span",
-              { className: `badge ${stockBajo ? "badge-aviso" : "badge-neutro"}` },
-              `Stock: ${p.stock}`
-            )
-          ),
-          el(
-            "div",
-            { className: "producto-numeros" },
-            el("span", {}, `Venta: ${p.ventaPrecio == null ? "Sin precio" : formatoPesos(p.ventaPrecio)}`),
-            el("span", { className: "texto-suave" }, `Costo: ${formatoPesos(costo)}`),
-            badgeMargen,
-            p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
-            p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Insumo") : null,
-            p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null
-          ),
-          el(
-            "div",
-            { className: "producto-acciones" },
-            el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                onClick: (e) => {
-                  e.stopPropagation();
-                  abrirIngresoStock(p);
-                }
-              },
-              "+ Ingresar stock"
+              "div",
+              { className: "producto-numeros" },
+              el("span", {}, `Venta: ${p.ventaPrecio == null ? "Sin precio" : formatoPesos(p.ventaPrecio)}`),
+              el("span", { className: "texto-suave" }, `Costo: ${formatoPesos(costo)}`),
+              badgeMargen,
+              p.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
+              p.tipo === "insumo" ? el("span", { className: "badge badge-neutro" }, "Insumo") : null,
+              p.activo === false ? el("span", { className: "badge badge-peligro" }, "Inactivo") : null
             ),
             el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                onClick: (e) => {
-                  e.stopPropagation();
-                  abrirAjustarStock(p);
-                }
-              },
-              "Ajustar stock"
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                onClick: (e) => {
-                  e.stopPropagation();
-                  abrirHistorialStock(p);
-                }
-              },
-              "Historial"
-            ),
-            el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn-suave btn-chico",
-                onClick: (e) => {
-                  e.stopPropagation();
-                  abrirHistorialCompras(p);
-                }
-              },
-              "Historial de compras"
+              "div",
+              { className: "producto-acciones" },
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-suave btn-chico",
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    abrirIngresoStock(p);
+                  }
+                },
+                "+ Ingresar stock"
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-suave btn-chico",
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    abrirAjustarStock(p);
+                  }
+                },
+                "Ajustar stock"
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-suave btn-chico",
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    abrirHistorialStock(p);
+                  }
+                },
+                "Historial"
+              ),
+              el(
+                "button",
+                {
+                  type: "button",
+                  className: "btn btn-suave btn-chico",
+                  onClick: (e) => {
+                    e.stopPropagation();
+                    abrirHistorialCompras(p);
+                  }
+                },
+                "Historial de compras"
+              )
             )
           )
         );

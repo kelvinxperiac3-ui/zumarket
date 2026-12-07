@@ -604,6 +604,14 @@ input[type="search"]::-webkit-search-cancel-button {
   flex-shrink: 0;
 }
 
+.ficha-foto {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
 .ficha-en-carrito {
   padding: 8px 12px;
   border-radius: 10px;
@@ -736,6 +744,15 @@ input[type="search"]::-webkit-search-cancel-button {
   font-weight: 800;
   font-size: 1.35rem;
   letter-spacing: 0.02em;
+}
+
+.miniatura-foto {
+  display: block;
+  object-fit: cover;
+}
+
+.tarjeta-venta-ini.miniatura-foto {
+  width: 100%;
 }
 
 .tarjeta-venta-nombre {
@@ -1152,9 +1169,64 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .producto-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--borde-suave);
   cursor: pointer;
+}
+
+.producto-fila-cuerpo {
+  flex: 1;
+  min-width: 0;
+}
+
+.producto-miniatura,
+.foto-campo-previa {
+  border-radius: 10px;
+  background: var(--primario-claro);
+  color: var(--primario-texto);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.producto-miniatura {
+  width: 40px;
+  height: 40px;
+  font-size: 0.95rem;
+}
+
+.foto-campo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.foto-campo-previa {
+  width: 96px;
+  height: 96px;
+  border-radius: 14px;
+  font-size: 1.75rem;
+}
+
+.producto-miniatura.miniatura-foto,
+.foto-campo-previa.miniatura-foto {
+  display: block;
+  object-fit: cover;
+}
+
+.foto-campo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.foto-campo-acciones [hidden] {
+  display: none;
 }
 
 .producto-fila:last-child {

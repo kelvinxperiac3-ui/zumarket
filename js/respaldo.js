@@ -3,6 +3,8 @@
  * Sin DOM ni IndexedDB para poder probarse en Node.
  */
 
+import { esFotoValida } from "./fotos.js";
+
 /**
  * Valida la estructura de un objeto de respaldo de Zumarket.
  * @param {unknown} obj
@@ -78,6 +80,9 @@ export function validarRespaldo(obj, versionActual = 3) {
         error: `El producto «${prod.nombre}» del respaldo tiene un número dañado (${campoMalo}).`,
         resumen: vacio
       };
+    }
+    if (prod.foto !== undefined && prod.foto !== null && !esFotoValida(prod.foto)) {
+      delete prod.foto;
     }
   }
 

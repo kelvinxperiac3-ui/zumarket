@@ -13,6 +13,7 @@ import {
   posponerAvisoRespaldo
 } from "../cuidado-datos.js";
 import { anularVentaDB, contar, guardar, listar, registrarVenta, ventasEntre } from "../db.js";
+import { esFotoValida } from "../fotos.js";
 import {
   costoUnitarioVenta,
   desgloseLinea,
@@ -31,6 +32,7 @@ import {
   conBloqueo,
   confirmar,
   crearBuscador,
+  crearMiniatura,
   el,
   fechaLocalISO,
   formatoFechaHora,
@@ -306,6 +308,7 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
       el(
         "div",
         { className: "ficha-cabecera" },
+        esFotoValida(producto.foto) ? crearMiniatura(producto, "ficha-foto") : null,
         el(
           "div",
           { className: "ficha-titulo-bloque" },
@@ -621,12 +624,6 @@ function confirmarAnulacionModal(venta, onConfirmar) {
     });
     inpMotivo.focus();
   });
-}
-
-function inicialesProducto(nombre) {
-  const palabras = String(nombre || "").trim().split(/\s+/).filter(Boolean);
-  if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
-  return String(nombre || "").trim().slice(0, 2).toUpperCase() || "?";
 }
 
 export function render(contenedor, opciones = {}) {
@@ -1319,7 +1316,7 @@ export function render(contenedor, opciones = {}) {
         enCarrito > 0
           ? el("span", { className: "tarjeta-venta-badge" }, `${formatoCantidad(enCarrito)}${sufijoKilo}`)
           : null,
-        el("div", { className: "tarjeta-venta-ini", "aria-hidden": "true" }, inicialesProducto(prod.nombre)),
+        crearMiniatura(prod, "tarjeta-venta-ini"),
         el(
           "div",
           { className: "tarjeta-venta-nombre" },

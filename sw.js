@@ -20,6 +20,7 @@ const ARCHIVOS = [
   "./js/carrito.js",
   "./js/cuidado-datos.js",
   "./js/db.js",
+  "./js/fotos.js",
   "./js/precios.js",
   "./js/respaldo.js",
   "./js/semilla.js",
