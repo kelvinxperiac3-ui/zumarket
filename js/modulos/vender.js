@@ -623,11 +623,18 @@ function confirmarAnulacionModal(venta, onConfirmar) {
   });
 }
 
+function inicialesProducto(nombre) {
+  const palabras = String(nombre || "").trim().split(/\s+/).filter(Boolean);
+  if (palabras.length >= 2) return (palabras[0][0] + palabras[1][0]).toUpperCase();
+  return String(nombre || "").trim().slice(0, 2).toUpperCase() || "?";
+}
+
 export function render(contenedor, opciones = {}) {
   let productos = [];
   let ventasHoy = [];
   let totalVentasBD = 0;
   let busqueda = "";
+  let categoriaActiva = "Todos";
   let limiteVisible = LIMITE_LISTA;
   let procesandoVenta = false;
   let procesandoAnulacion = false;
@@ -637,10 +644,10 @@ export function render(contenedor, opciones = {}) {
 
   const zonaAvisoRespaldo = el("div", {});
   const zonaCajaTop = el("div", { className: "caja-top-barra" });
-  const zonaBuscador = el("div", { className: "buscador-caja" });
+  const zonaBuscador = el("div", { className: "buscador-caja buscador-flotante" });
   zonaBuscador.append(
     crearBuscador({
-      placeholder: "Buscar por nombre, aroma o código...",
+      placeholder: "¿Qué vas a vender?",
       valor: busqueda,
       onInput: (texto) => {
         busqueda = texto;
@@ -650,11 +657,12 @@ export function render(contenedor, opciones = {}) {
     })
   );
 
-  const zonaLista = el("div", { className: "lista-productos" });
+  const zonaChips = el("div", { className: "filtros-fila vender-chips", hidden: true });
+  const zonaLista = el("div", { className: "cuadricula-venta" });
   const zonaBarraCarrito = el("div", {});
   const zonaVistaCarrito = el("div", {});
 
-  contenedor.append(zonaAvisoRespaldo, zonaCajaTop, zonaBuscador, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
+  contenedor.append(zonaCajaTop, zonaBuscador, zonaChips, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
 
   async function renderAvisoRespaldo() {
     limpiar(zonaAvisoRespaldo);
@@ -702,12 +710,9 @@ export function render(contenedor, opciones = {}) {
       zonaAvisoRespaldo.append(
         el(
           "div",
-          {
-            className: "aviso-stock",
-            style: "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;cursor:default;"
-          },
-          el("span", {}, textoAviso),
-          el("div", { style: "display:flex;gap:6px;" }, btnGuardarAhora, btnMasTarde)
+          { className: "aviso-respaldo" },
+          el("span", { className: "aviso-respaldo-texto" }, textoAviso),
+          el("div", { className: "aviso-respaldo-acciones" }, btnGuardarAhora, btnMasTarde)
         )
       );
     } catch {
@@ -1228,9 +1233,46 @@ export function render(contenedor, opciones = {}) {
     cargarDia();
   }
 
+  function renderChips() {
+    limpiar(zonaChips);
+    const categorias = [...new Set(productos.map((p) => (p.categoria || "Aseo").trim()).filter(Boolean))];
+    if (categorias.length < 2) {
+      categoriaActiva = "Todos";
+      zonaChips.hidden = true;
+      return;
+    }
+
+    if (categoriaActiva !== "Todos" && !categorias.includes(categoriaActiva)) {
+      categoriaActiva = "Todos";
+    }
+    zonaChips.hidden = false;
+    for (const cat of ["Todos", ...categorias]) {
+      zonaChips.append(
+        el(
+          "button",
+          {
+            type: "button",
+            className: `chip-filtro${categoriaActiva === cat ? " activo" : ""}`,
+            onClick: () => {
+              categoriaActiva = cat;
+              limiteVisible = LIMITE_LISTA;
+              renderChips();
+              renderLista();
+            }
+          },
+          cat
+        )
+      );
+    }
+  }
+
   function renderLista() {
     limpiar(zonaLista);
-    const filtrados = buscarProductos(productos, busqueda);
+    const filtradosCat =
+      categoriaActiva === "Todos"
+        ? productos
+        : productos.filter((p) => (p.categoria || "Aseo").trim() === categoriaActiva);
+    const filtrados = buscarProductos(filtradosCat, busqueda);
 
     if (filtrados.length === 0) {
       zonaLista.append(el("div", { className: "vacio" }, "No hay productos que coincidan."));
@@ -1246,41 +1288,55 @@ export function render(contenedor, opciones = {}) {
           ? "Sin precio"
           : formatoPesos(prod.ventaPrecio) + (prod.formaVenta === "kilo" ? " /kg" : "");
 
-      const claseStock = sinStock ? "badge-peligro" : stockBajo ? "badge-aviso" : "badge-neutro";
       const enCarrito = cantidadEnCarrito(carrito, prod.id);
       const sufijoKilo = prod.formaVenta === "kilo" ? " kg" : "";
+      const textoStock = sinStock
+        ? "Sin stock"
+        : stockBajo
+          ? `¡Quedan ${formatoCantidad(prod.stock)}${sufijoKilo}!`
+          : `${formatoCantidad(prod.stock)}${sufijoKilo} en stock`;
+      const claseStock = sinStock ? "peligro" : stockBajo ? "bajo" : "";
+
+      const etiquetas =
+        prod.precioProvisorio || prod.pack
+          ? el(
+              "div",
+              { className: "tarjeta-venta-etiquetas" },
+              prod.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
+              prod.pack
+                ? el("span", { className: "badge badge-exito" }, `${prod.pack.unidades} x ${formatoPesos(prod.pack.precio)}`)
+                : null
+            )
+          : null;
 
       const boton = el(
         "button",
         {
           type: "button",
-          className: `item-venta ${sinStock ? "sin-stock" : ""}`,
+          className: `tarjeta-venta${sinStock ? " sin-stock" : ""}`,
           onClick: () => agregarAlCarrito(prod)
         },
+        enCarrito > 0
+          ? el("span", { className: "tarjeta-venta-badge" }, `${formatoCantidad(enCarrito)}${sufijoKilo}`)
+          : null,
+        el("div", { className: "tarjeta-venta-ini", "aria-hidden": "true" }, inicialesProducto(prod.nombre)),
         el(
           "div",
-          { className: "item-info" },
-          el(
-            "div",
-            { className: "item-nombre" },
-            prod.nombre,
-            prod.variante ? el("span", { className: "texto-suave" }, ` · ${prod.variante}`) : null
-          ),
-          el(
-            "div",
-            { className: "item-meta" },
-            el("span", { className: `badge ${claseStock}` }, `Stock: ${prod.stock}`),
-            prod.precioProvisorio ? el("span", { className: "badge badge-aviso" }, "Provisorio") : null,
-            prod.pack ? el("span", { className: "badge badge-exito" }, `${prod.pack.unidades} x ${formatoPesos(prod.pack.precio)}`) : null,
-            enCarrito > 0
-              ? el("span", { className: "badge badge-en-carrito" }, `En carrito: ${formatoCantidad(enCarrito)}${sufijoKilo}`)
-              : null
-          )
+          { className: "tarjeta-venta-nombre" },
+          prod.nombre,
+          prod.variante ? ` · ${prod.variante}` : ""
         ),
+        el("div", { className: `tarjeta-venta-stock ${claseStock}` }, textoStock),
+        etiquetas,
         el(
           "div",
-          { className: `item-precio ${prod.ventaPrecio == null ? "sin-precio" : ""}` },
-          precioTexto
+          { className: "tarjeta-venta-pie" },
+          el(
+            "span",
+            { className: `tarjeta-venta-precio${prod.ventaPrecio == null ? " sin-precio" : ""}` },
+            precioTexto
+          ),
+          el("span", { className: "tarjeta-venta-mas", "aria-hidden": "true" }, "+")
         )
       );
       zonaLista.append(boton);
@@ -1311,17 +1367,22 @@ export function render(contenedor, opciones = {}) {
         { className: "barra-carrito-interior" },
         el(
           "div",
-          { className: "barra-carrito-resumen" },
-          `${cantidadProductos} ${cantidadProductos === 1 ? "producto" : "productos"} · ${formatoPesos(total)}`
+          { className: "barra-carrito-info" },
+          el(
+            "span",
+            { className: "barra-carrito-cant" },
+            `${cantidadProductos} ${cantidadProductos === 1 ? "producto" : "productos"} en el pedido`
+          ),
+          el("strong", { className: "barra-carrito-total" }, formatoPesos(total))
         ),
         el(
           "button",
           {
             type: "button",
-            className: "btn btn-primario",
+            className: "btn barra-carrito-btn",
             onClick: irACarrito
           },
-          "Ver carrito"
+          "Ver pedido →"
         )
       )
     );
@@ -1578,26 +1639,32 @@ export function render(contenedor, opciones = {}) {
   function renderCajaTop() {
     limpiar(zonaCajaTop);
     const t = totalesPorMetodo(ventasHoy);
-    const resumen = t.cantidad > 0
-      ? `${t.cantidad} ${t.cantidad === 1 ? "venta" : "ventas"} · ${formatoPesos(t.total)}`
-      : "Sin ventas";
+    const pastilla = t.cantidad === 0
+      ? "Sin ventas"
+      : `${t.cantidad} ${t.cantidad === 1 ? "venta" : "ventas"}`;
 
     zonaCajaTop.append(
       el(
         "button",
         {
           type: "button",
-          className: "btn btn-suave btn-caja-hoy",
+          className: "btn-caja-hoy",
           onClick: abrirModalCaja
         },
-        el("span", { style: "font-weight:700;" }, "Caja de hoy"),
-        el("span", { className: "texto-suave", style: "font-size:0.9rem;" }, resumen)
+        el(
+          "div",
+          { className: "caja-hoy-izq" },
+          el("span", { className: "caja-hoy-etiqueta" }, "Caja de hoy"),
+          el("strong", { className: "caja-hoy-total" }, formatoPesos(t.total))
+        ),
+        el("span", { className: "caja-hoy-pastilla" }, pastilla)
       )
     );
   }
 
   function renderTodo() {
     renderCajaTop();
+    renderChips();
     renderLista();
     renderBarraCarrito();
     renderVistaCarrito();
