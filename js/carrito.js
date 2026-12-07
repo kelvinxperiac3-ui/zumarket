@@ -51,6 +51,28 @@ export function agregarLineaCarrito(lineas, producto, cantidad, precioUsado = nu
 }
 
 /**
+ * Resta una cantidad de un producto del carrito (para «Deshacer» un agregado).
+ * Si la línea llega a 0 o menos, se quita. Devuelve un nuevo arreglo sin mutar el recibido.
+ * @param {Array<{ producto: object, cantidad: number, precioUsado?: number|null }>} lineas
+ * @param {string} productoId
+ * @param {number|string} cantidad
+ */
+export function restarLineaCarrito(lineas, productoId, cantidad) {
+  const base = Array.isArray(lineas) ? lineas.map((l) => ({ ...l })) : [];
+  const cant = parsearCantidad(cantidad);
+  if (!productoId || cant === null || !Number.isFinite(cant) || cant <= 0) return base;
+  const idx = base.findIndex((item) => item?.producto?.id === productoId);
+  if (idx < 0) return base;
+  const restante = parsearCantidad((Number(base[idx].cantidad) || 0) - cant);
+  if (restante === null || restante <= 0) {
+    base.splice(idx, 1);
+  } else {
+    base[idx].cantidad = restante;
+  }
+  return base;
+}
+
+/**
  * Calcula la cantidad de productos distintos y el total en pesos del carrito.
  * @param {Array<{ producto: object, cantidad: number }>} lineas
  * @returns {{ cantidadProductos: number, total: number }}

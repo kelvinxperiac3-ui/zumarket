@@ -4,6 +4,7 @@ import {
   cantidadEnCarrito,
   guardarCarrito,
   limpiarCarritoGuardado,
+  restarLineaCarrito,
   resumenCarrito,
   restaurarCarrito
 } from "../carrito.js";
@@ -780,7 +781,11 @@ export function render(contenedor, opciones = {}) {
     }
   }
 
-  async function agregarAlCarrito(prod) {
+  /**
+   * Agrega un producto al pedido. Con `rapido` (botón «+» de la tarjeta) suma 1 unidad sin abrir
+   * la ficha, salvo los productos por kilo, que siempre necesitan elegir el peso.
+   */
+  async function agregarAlCarrito(prod, { rapido = false } = {}) {
     let productoTrabajo = prod;
     let precioUsado = null;
 
@@ -800,7 +805,8 @@ export function render(contenedor, opciones = {}) {
     }
 
     const yaEnCarrito = cantidadEnCarrito(carrito, productoTrabajo.id);
-    const cantidadAgregar = await abrirFichaAgregar(productoTrabajo, yaEnCarrito);
+    const sumaDirecta = rapido && productoTrabajo.formaVenta !== "kilo";
+    const cantidadAgregar = sumaDirecta ? 1 : await abrirFichaAgregar(productoTrabajo, yaEnCarrito);
     if (!cantidadAgregar) return;
 
     reemplazarCarrito(agregarLineaCarrito(carrito, productoTrabajo, cantidadAgregar, precioUsado));
@@ -808,7 +814,22 @@ export function render(contenedor, opciones = {}) {
     const nombreToast = productoTrabajo.variante
       ? `${productoTrabajo.nombre} (${productoTrabajo.variante})`
       : productoTrabajo.nombre;
-    toast(`Agregado: ${nombreToast}`, "exito", 1800);
+
+    if (sumaDirecta) {
+      const quedaNegativo = yaEnCarrito + cantidadAgregar > (Number(productoTrabajo.stock) || 0);
+      const texto = quedaNegativo
+        ? `Agregado sin stock: ${nombreToast} · Deshacer`
+        : `Agregado: ${nombreToast} · Deshacer`;
+      toast(texto, quedaNegativo ? "aviso" : "exito", 4000, {
+        alTocar: () => {
+          reemplazarCarrito(restarLineaCarrito(carrito, productoTrabajo.id, cantidadAgregar));
+          renderLista();
+          renderBarraCarrito();
+        }
+      });
+    } else {
+      toast(`Agregado: ${nombreToast}`, "exito", 1800);
+    }
 
     renderLista();
     renderBarraCarrito(true);
@@ -1306,22 +1327,26 @@ export function render(contenedor, opciones = {}) {
             )
           : null;
 
-      const boton = el(
-        "button",
-        {
-          type: "button",
-          className: `tarjeta-venta${sinStock ? " sin-stock" : ""}`,
-          onClick: () => agregarAlCarrito(prod)
-        },
+      const nombreCompleto = prod.variante ? `${prod.nombre} · ${prod.variante}` : prod.nombre;
+      const esKilo = prod.formaVenta === "kilo";
+
+      // La tarjeta es un contenedor con DOS botones: el nombre (que se estira sobre toda la tarjeta
+      // y abre la ficha para elegir cantidad) y el «+», que suma 1 directo.
+      const tarjeta = el(
+        "div",
+        { className: `tarjeta-venta${sinStock ? " sin-stock" : ""}` },
         enCarrito > 0
           ? el("span", { className: "tarjeta-venta-badge" }, `${formatoCantidad(enCarrito)}${sufijoKilo}`)
           : null,
         crearMiniatura(prod, "tarjeta-venta-ini"),
         el(
-          "div",
-          { className: "tarjeta-venta-nombre" },
-          prod.nombre,
-          prod.variante ? ` · ${prod.variante}` : ""
+          "button",
+          {
+            type: "button",
+            className: "tarjeta-venta-abrir",
+            onClick: () => agregarAlCarrito(prod)
+          },
+          el("span", { className: "tarjeta-venta-nombre" }, nombreCompleto)
         ),
         el("div", { className: `tarjeta-venta-stock ${claseStock}` }, textoStock),
         etiquetas,
@@ -1333,10 +1358,19 @@ export function render(contenedor, opciones = {}) {
             { className: `tarjeta-venta-precio${prod.ventaPrecio == null ? " sin-precio" : ""}` },
             precioTexto
           ),
-          el("span", { className: "tarjeta-venta-mas", "aria-hidden": "true" }, "+")
+          el(
+            "button",
+            {
+              type: "button",
+              className: "tarjeta-venta-mas",
+              "aria-label": esKilo ? `Elegir kilos de ${nombreCompleto}` : `Sumar 1 ${nombreCompleto}`,
+              onClick: () => agregarAlCarrito(prod, { rapido: true })
+            },
+            "+"
+          )
         )
       );
-      zonaLista.append(boton);
+      zonaLista.append(tarjeta);
     }
 
     agregarVerMasSiFalta(zonaLista, filtrados.length, visibles.length, () => {
