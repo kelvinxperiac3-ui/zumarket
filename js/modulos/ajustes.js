@@ -5,7 +5,9 @@ import {
   leerEstadoCuidado,
   puedeCompartirArchivo
 } from "../cuidado-datos.js";
-import { exportarTodo, guardar, importarTodo, VERSION_ESQUEMA } from "../db.js";
+import { limpiarCarritoGuardado } from "../carrito.js";
+import { exportarTodo, importarTodo, VERSION_ESQUEMA } from "../db.js";
+import { limpiarBorrador as limpiarBorradorCompra } from "./compras.js";
 import { nombreArchivoCopiaPreImportar, validarRespaldo } from "../respaldo.js";
 import { conBloqueo, confirmar, el, limpiar, sustantivoCantidad, toast } from "../ui.js";
 
@@ -141,18 +143,13 @@ export function render(contenedor) {
           );
           if (!ok) return;
 
+          // La copia previa queda solo como archivo descargado, no dentro de la base.
           descargarJsonArchivo(actual, nombreArchivoCopiaPreImportar());
 
-          const copiaParaAjustes = {
-            ...actual,
-            tablas: {
-              ...actual.tablas,
-              ajustes: actual.tablas.ajustes.filter((a) => a.clave !== "copiaAntesDeImportar")
-            }
-          };
-
           await importarTodo(respaldo);
-          await guardar("ajustes", { clave: "copiaAntesDeImportar", valor: copiaParaAjustes });
+          // El carrito y el borrador de compra viejos no deben mezclarse con los datos recuperados.
+          limpiarCarritoGuardado();
+          limpiarBorradorCompra();
           await actualizarEstado();
           toast(`Respaldo recuperado (${cantArchProd} ${sustantivoCantidad(cantArchProd, "producto")}, ${cantArchVentas} ${sustantivoCantidad(cantArchVentas, "venta")})`, "exito");
         });

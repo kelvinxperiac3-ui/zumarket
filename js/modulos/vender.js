@@ -30,6 +30,7 @@ import {
   activarDesvanecidoHorizontal,
   actualizarVistaPreviaMargen,
   agregarVerMasSiFalta,
+  atraparFocoEnCaja,
   conBloqueo,
   confirmar,
   crearBotonCerrar,
@@ -39,9 +40,12 @@ import {
   debeMostrarPrecioPorConfirmar,
   el,
   estadoStock,
+  etiquetaGrupo,
+  etiquetaParaCampo,
   fechaLocalISO,
   formatoFechaHora,
   formatoHora,
+  grupoCampo,
   LIMITE_LISTA,
   limpiar,
   montosRapidosEfectivo,
@@ -126,7 +130,7 @@ function pedirPrecioModal(producto) {
       },
       el("p", { className: "texto-suave" }, `${producto.nombre}${producto.variante ? ` (${producto.variante})` : ""}`),
       vistaPrevia,
-      el("div", { className: "grupo-campo" }, el("label", {}, "Precio de venta ($)"), inputPrecio),
+      grupoCampo("Precio de venta ($)", inputPrecio),
       el(
         "label",
         { style: "display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;" },
@@ -219,7 +223,7 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
       selectorCantidad = el(
         "div",
         { className: "grupo-campo" },
-        el("label", {}, "Kilos a vender"),
+        etiquetaParaCampo(el("label", {}, "Kilos a vender"), inputCant),
         botonesRapidos,
         inputCant
       );
@@ -235,7 +239,7 @@ function abrirFichaAgregar(producto, yaEnCarrito = 0) {
       selectorCantidad = el(
         "div",
         { className: "grupo-campo" },
-        el("label", {}, "Cantidad"),
+        etiquetaParaCampo(el("label", {}, "Cantidad"), inputCant),
         el(
           "div",
           { className: "ficha-cantidad-fila" },
@@ -466,13 +470,16 @@ function abrirModalCobrar(total, alConfirmar) {
   const bloqueEfectivo = el(
     "div",
     { className: "grupo-campo" },
-    el("label", {}, "¿Con cuánto paga? (opcional)"),
+    etiquetaParaCampo(el("label", {}, "¿Con cuánto paga? (opcional)"), inputPaga),
     inputPaga,
     filaBilletes,
     textoVuelto
   );
 
   const botonesMetodo = el("div", { className: "filtros-fila" });
+  const rotuloMetodo = etiquetaGrupo("Método de pago");
+  botonesMetodo.setAttribute("role", "group");
+  botonesMetodo.setAttribute("aria-labelledby", rotuloMetodo.id);
   const opciones = [
     ["efectivo", "Efectivo"],
     ["transferencia", "Transferencia"],
@@ -535,10 +542,13 @@ function abrirModalCobrar(total, alConfirmar) {
 
       guardando = true;
       btnCancelar.disabled = true;
+      // alConfirmar cambia la ruta a #vender tras guardar: eso cierra esta ventana sin preguntar.
+      guardandoSinAviso(true);
       try {
         await alConfirmar({ metodoPago: metodo, montoPagado, vuelto });
         cerrar();
       } finally {
+        guardandoSinAviso(false);
         guardando = false;
         btnCancelar.disabled = false;
       }
@@ -555,12 +565,12 @@ function abrirModalCobrar(total, alConfirmar) {
       }
     },
     el("div", { style: "font-size:1.4rem;font-weight:800;margin-bottom:12px;" }, `Total: ${formatoPesos(total)}`),
-    el("div", { className: "grupo-campo" }, el("label", {}, "Método de pago"), botonesMetodo),
+    el("div", { className: "grupo-campo" }, rotuloMetodo.nodo, botonesMetodo),
     bloqueEfectivo,
     el("div", { className: "modal-acciones" }, btnCancelar, btnConfirmar)
   );
 
-  const { cerrar, intentarCerrar } = mostrarModal({ titulo: "Cobrar venta", contenido, avisarSiCambia: true });
+  const { cerrar, intentarCerrar, guardandoSinAviso } = mostrarModal({ titulo: "Cobrar venta", contenido, avisarSiCambia: true });
 }
 
 const METODOS_PAGO = {
@@ -629,7 +639,7 @@ function confirmarAnulacionModal(venta, onConfirmar) {
         }
       },
       el("p", {}, `¿Anular la venta de ${formatoPesos(venta.total)}? Se devolverá el stock.`),
-      el("div", { className: "grupo-campo" }, el("label", {}, "Motivo (opcional)"), inpMotivo),
+      grupoCampo("Motivo (opcional)", inpMotivo),
       el("div", { className: "modal-acciones" }, btnCancelar, btnAnular)
     );
 
@@ -661,6 +671,8 @@ export function render(contenedor, opciones = {}) {
   let carritoRestaurado = false;
   let cajaOculta = leerCajaOculta();
   let vistaActiva = opciones?.ruta === "carrito" ? "carrito" : "vender";
+  let enfocarHojaPendiente = vistaActiva === "carrito";
+  let destruido = false;
   const carrito = [];
 
   const zonaAvisoRespaldo = el("div", {});
@@ -689,6 +701,7 @@ export function render(contenedor, opciones = {}) {
     limpiar(zonaAvisoRespaldo);
     try {
       const estado = await evaluarAvisoRespaldo(totalVentasBD > 0);
+      if (destruido) return;
       if (!estado.mostrar) return;
 
       const textoAviso =
@@ -751,6 +764,7 @@ export function render(contenedor, opciones = {}) {
         ventasEntre(desdeISO, hastaISO),
         contar("ventas")
       ]);
+      if (destruido) return;
       productos = todosProd.filter((p) => p.tipo === "venta" && p.activo !== false);
       ventasHoy = delDia;
       totalVentasBD = cantVentas;
@@ -769,12 +783,16 @@ export function render(contenedor, opciones = {}) {
         }
       }
       await renderAvisoRespaldo();
+      if (destruido) return;
       renderTodo();
     } catch {
+      if (destruido) return;
       vistaActiva = "vender";
       mostrarErrorCarga(contenedor, () => {
         limpiar(contenedor);
-        render(contenedor, { ruta: "vender" });
+        contenedor.append(zonaCajaTop, zonaBuscador, zonaChips, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
+        vistaActiva = window.location.hash === "#carrito" ? "carrito" : "vender";
+        cargarDatos();
       });
     }
   }
@@ -789,6 +807,7 @@ export function render(contenedor, opciones = {}) {
     if (window.location.hash !== "#carrito") {
       window.location.hash = "#carrito";
     } else {
+      if (vistaActiva !== "carrito") enfocarHojaPendiente = true;
       vistaActiva = "carrito";
       renderVistaCarrito();
       renderBarraCarrito();
@@ -1070,7 +1089,7 @@ export function render(contenedor, opciones = {}) {
       ),
       ganDetalle.sinCosto > 0
         ? el("div", { className: "texto-suave", style: "font-size:0.83rem;margin-top:4px;" }, textoSinCosto(ganDetalle.sinCosto))
-        : null
+        : "" // append() nativo escribiría «null» como texto
     );
     if (venta.montoPagado !== undefined && venta.montoPagado !== null) {
       bloquePago.append(
@@ -1221,7 +1240,7 @@ export function render(contenedor, opciones = {}) {
           ),
           ganCaja.sinCosto > 0
             ? el("div", { className: "caja-nota-sin-costo" }, textoSinCosto(ganCaja.sinCosto))
-            : null,
+            : "", // append() nativo escribiría «null» como texto
           el(
             "div",
             { className: "resumen-hoy resumen-hoy-metodos" },
@@ -1705,15 +1724,32 @@ export function render(contenedor, opciones = {}) {
       )
     );
 
-    zonaVistaCarrito.append(
-      el(
-        "div",
-        { className: "vista-carrito", role: "region", "aria-label": "Tu pedido" },
-        cabeceraHoja,
-        cuerpoHoja,
-        pieHoja
-      )
+    const hoja = el(
+      "div",
+      {
+        className: "vista-carrito",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Tu pedido",
+        tabindex: "-1"
+      },
+      cabeceraHoja,
+      cuerpoHoja,
+      pieHoja
     );
+    hoja.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        irAVender();
+      } else if (e.key === "Tab") {
+        atraparFocoEnCaja(hoja, e);
+      }
+    });
+    zonaVistaCarrito.append(hoja);
+    if (enfocarHojaPendiente) {
+      enfocarHojaPendiente = false;
+      hoja.focus({ preventScroll: true });
+    }
   }
 
   function renderCajaTop() {
@@ -1769,7 +1805,9 @@ export function render(contenedor, opciones = {}) {
 
   return {
     alCambiarRuta(nuevaRuta) {
+      const anterior = vistaActiva;
       vistaActiva = nuevaRuta === "carrito" ? "carrito" : "vender";
+      if (vistaActiva === "carrito" && anterior !== "carrito") enfocarHojaPendiente = true;
       renderVistaCarrito();
       if (vistaActiva === "vender") {
         renderLista();
@@ -1777,6 +1815,7 @@ export function render(contenedor, opciones = {}) {
       renderBarraCarrito();
     },
     destruir() {
+      destruido = true;
       limpiar(zonaVistaCarrito);
       contenedor.classList.remove("con-carrito");
     }

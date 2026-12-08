@@ -36,8 +36,11 @@ import {
   crearMiniatura,
   el,
   estadoStock,
+  etiquetaGrupo,
+  etiquetaParaCampo,
   filtrarChipsConResultados,
   formatoFechaHora,
+  grupoCampo,
   LIMITE_LISTA,
   limpiar,
   mostrarErrorCarga,
@@ -85,6 +88,7 @@ export function render(contenedor) {
   let filtroEstado = "todos"; // todos | stockBajo | provisorios | margenBajo | perdida | insumos
   let busqueda = "";
   let limiteVisible = LIMITE_LISTA;
+  let destruido = false;
 
   const zonaControles = el("div", {});
   const zonaLista = el("div", {});
@@ -94,11 +98,14 @@ export function render(contenedor) {
   async function cargarDatos() {
     try {
       productos = await listar("productos");
+      if (destruido) return;
       renderTodo();
     } catch {
+      if (destruido) return;
       mostrarErrorCarga(contenedor, () => {
         limpiar(contenedor);
-        render(contenedor);
+        contenedor.append(zonaControles, zonaLista);
+        cargarDatos();
       });
     }
   }
@@ -130,7 +137,7 @@ export function render(contenedor) {
       placeholder: "Ej: Reposición"
     });
 
-    const lblCant = el("label", {});
+    const lblCant = etiquetaParaCampo(el("label", {}), inpCant);
     const filaModo = el("div", { className: "filtros-fila", style: tieneBultos ? "" : "display:none;" });
 
     const actualizarVista = () => {
@@ -273,17 +280,20 @@ export function render(contenedor) {
       el(
         "div",
         { className: "grupo-campo" },
-        el(
-          "label",
-          {},
-          tieneBultos
-            ? (esKilo ? "Nuevo costo del saco ($)" : "Nuevo costo del bulto ($)")
-            : (esKilo ? "Nuevo costo por kg ($)" : "Nuevo costo por unidad ($)")
+        etiquetaParaCampo(
+          el(
+            "label",
+            {},
+            tieneBultos
+              ? (esKilo ? "Nuevo costo del saco ($)" : "Nuevo costo del bulto ($)")
+              : (esKilo ? "Nuevo costo por kg ($)" : "Nuevo costo por unidad ($)")
+          ),
+          inpNuevoCompra
         ),
         inpNuevoCompra,
         el("div", { className: "texto-ayuda" }, "Déjalo vacío si no cambió.")
       ),
-      el("div", { className: "grupo-campo" }, el("label", {}, "Motivo (opcional)"), inpMotivo),
+      grupoCampo("Motivo (opcional)", inpMotivo),
       el("div", { className: "modal-acciones" }, btnCancelar, btnGuardar)
     );
 
@@ -304,6 +314,7 @@ export function render(contenedor) {
       autocomplete: "off",
       className: "campo"
     });
+    etiquetaParaCampo(lblCampo, inpCantidad);
     const vistaPrevia = el("div", { className: "texto-suave", style: "font-weight:700;margin-top:6px;" });
     const inpMotivo = el("input", { type: "text", className: "campo" });
     const filaMotivosRapidos = el("div", { className: "filtros-fila", style: "margin-top:6px;" });
@@ -477,7 +488,7 @@ export function render(contenedor) {
       ),
       filaModo,
       el("div", { className: "grupo-campo" }, lblCampo, inpCantidad, vistaPrevia),
-      el("div", { className: "grupo-campo" }, el("label", {}, "Motivo"), inpMotivo, filaMotivosRapidos),
+      grupoCampo("Motivo", inpMotivo, filaMotivosRapidos),
       el("div", { className: "modal-acciones" }, btnCancelar, btnGuardar)
     );
 
@@ -707,7 +718,7 @@ export function render(contenedor) {
     const grupoFoto = el(
       "div",
       { className: "grupo-campo" },
-      el("label", {}, "Foto"),
+      etiquetaParaCampo(el("label", {}, "Foto"), inpFoto),
       el(
         "div",
         { className: "foto-campo" },
@@ -741,11 +752,11 @@ export function render(contenedor) {
       rows: 3,
       placeholder: "Una variante por línea:\nLavanda\nLimón\nFloral"
     });
-    const grupoVarianteSimple = el("div", { className: "grupo-campo" }, el("label", {}, "Variante"), inpVariante);
+    const grupoVarianteSimple = grupoCampo("Variante", inpVariante);
     const grupoVariantesMulti = el(
       "div",
       { className: "grupo-campo", style: "display:none;" },
-      el("label", {}, "Variantes (una por línea)"),
+      etiquetaParaCampo(el("label", {}, "Variantes (una por línea)"), inpVariantesMulti),
       inpVariantesMulti
     );
     if (!esEdicion) {
@@ -785,7 +796,8 @@ export function render(contenedor) {
         : (esBultoInicial ? "Costo del bulto ($)" : "Costo por unidad ($)")
     );
     const lblUnidades = el("label", {}, esKiloInicial ? "Kg por compra" : "Unidades por compra");
-    const lblGastos = el("label", {}, esKiloInicial ? "Gastos por kg" : "Gastos por unidad de venta");
+    // Los gastos son varios campos: el texto los nombra como grupo, no como etiqueta única.
+    const rotuloGastos = etiquetaGrupo(esKiloInicial ? "Gastos por kg" : "Gastos por unidad de venta");
     const lblVenta = el("label", {}, esKiloInicial ? "Precio por kg ($)" : "Precio de venta ($)");
 
     const inpStock = el("input", {
@@ -827,6 +839,12 @@ export function render(contenedor) {
         ? ""
         : formatoMiles(estadoForm.ventaPrecio)
     });
+
+    etiquetaParaCampo(lblStock, inpStock);
+    etiquetaParaCampo(lblStockMin, inpStockMin);
+    etiquetaParaCampo(lblCompra, inpCompra);
+    etiquetaParaCampo(lblUnidades, inpUnidades);
+    etiquetaParaCampo(lblVenta, inpVenta);
 
     const chkPack = el("input", { type: "checkbox", checked: Boolean(estadoForm.pack) });
     const inpPackUnid = el("input", {
@@ -870,7 +888,7 @@ export function render(contenedor) {
         ? (esBulto ? "Costo del saco ($)" : "Costo por kg ($)")
         : (esBulto ? "Costo del bulto ($)" : "Costo por unidad ($)");
       lblUnidades.textContent = esKilo ? "Kg por compra" : "Unidades por compra";
-      lblGastos.textContent = esKilo ? "Gastos por kg" : "Gastos por unidad de venta";
+      rotuloGastos.nodo.textContent = esKilo ? "Gastos por kg" : "Gastos por unidad de venta";
       lblVenta.textContent = esKilo ? "Precio por kg ($)" : "Precio de venta ($)";
       grupoPack.style.display = esKilo ? "none" : "";
     };
@@ -879,7 +897,7 @@ export function render(contenedor) {
 
     const inpNota = el("textarea", { className: "campo", rows: 2 }, estadoForm.nota);
 
-    const listaGastosEl = el("div", {});
+    const listaGastosEl = el("div", { role: "group", "aria-labelledby": rotuloGastos.id });
 
     function leerProductoTemporal() {
       const compra = parsearPesos(inpCompra.value);
@@ -913,6 +931,7 @@ export function render(contenedor) {
         const inpConc = el("input", {
           type: "text",
           className: "campo",
+          "aria-label": "Concepto del gasto",
           placeholder: "Concepto (ej: flete)",
           value: gasto.concepto || gasto.nombre || "",
           onInput: (e) => {
@@ -924,6 +943,7 @@ export function render(contenedor) {
           inputmode: "numeric",
           autocomplete: "off",
           className: "campo",
+          "aria-label": "Monto del gasto",
           placeholder: "$",
           value: gasto._texto,
           onInput: (e) => {
@@ -1139,180 +1159,182 @@ export function render(contenedor) {
         onSubmit: async (e) => {
           e.preventDefault();
           if (procesandoGuardar) return;
-          limpiarErroresForm(form);
-
-          const nombre = inpNombre.value.trim();
-          if (!nombre) {
-            marcarError(inpNombre, "El nombre es obligatorio");
-            return;
-          }
-
-          const esKilo = selForma.value === "kilo";
-
-          let stock = parsearCantidad(inpStock.value);
-          if (stock === null) {
-            if (esEdicion) {
-              const stockAnterior = Number(base.stock) || 0;
-              const mantener = await confirmar(
-                `El stock quedó vacío. ¿Dejar el stock anterior (${formatoCantidad(stockAnterior)})?`,
-                "Stock vacío"
-              );
-              if (!mantener) {
-                marcarError(inpStock, "Ingresa el stock actual");
-                return;
-              }
-              stock = stockAnterior;
-            } else {
-              const usarCero = await confirmar(
-                "El stock quedó vacío. ¿Guardar el producto con stock 0?",
-                "Stock vacío"
-              );
-              if (!usarCero) {
-                marcarError(inpStock, "Ingresa el stock actual");
-                return;
-              }
-              stock = 0;
-            }
-          } else if (!Number.isFinite(stock)) {
-            marcarError(inpStock, "Ingresa un stock válido");
-            return;
-          } else if (!esKilo && !Number.isInteger(stock)) {
-            marcarError(inpStock, "Para unidad o paquete, el stock debe ser entero");
-            return;
-          }
-
-          const stockMinimo = parsearCantidad(inpStockMin.value);
-          if (stockMinimo === null || !Number.isFinite(stockMinimo) || stockMinimo < 0) {
-            marcarError(inpStockMin, "El stock mínimo debe ser 0 o mayor");
-            return;
-          }
-          if (!esKilo && !Number.isInteger(stockMinimo)) {
-            marcarError(inpStockMin, "Para unidad o paquete, el stock mínimo debe ser entero");
-            return;
-          }
-
-          const compraParsed = parsearPesos(inpCompra.value);
-          if (Number.isNaN(compraParsed) || (compraParsed !== null && compraParsed < 0)) {
-            marcarError(inpCompra, "El costo no puede ser negativo ni inválido");
-            return;
-          }
-          const compraPrecio = compraParsed ?? 0;
-
-          const unidadesPorCompra = parsearCantidad(inpUnidades.value);
-          if (unidadesPorCompra === null || !Number.isFinite(unidadesPorCompra) || unidadesPorCompra <= 0) {
-            marcarError(inpUnidades, "Las unidades por compra deben ser mayores a 0");
-            return;
-          }
-
-          const inputsGastosMonto = listaGastosEl.querySelectorAll(".gasto-fila input:nth-child(2)");
-          const gastosLimpios = [];
-          for (let i = 0; i < estadoForm.gastos.length; i++) {
-            const g = estadoForm.gastos[i];
-            const textoMonto = g._texto !== undefined ? g._texto : String(g.monto ?? 0);
-            const monto = parsearPesos(textoMonto);
-            const campoMonto = inputsGastosMonto[i] || inpCompra;
-            if (Number.isNaN(monto) || (monto !== null && monto < 0)) {
-              marcarError(campoMonto, "Los gastos no pueden ser negativos ni inválidos");
-              return;
-            }
-            const concepto = String(g.concepto || g.nombre || "").trim();
-            if (monto === null && concepto) {
-              marcarError(campoMonto, "Ingresa el monto del gasto");
-              return;
-            }
-            const montoFinal = monto ?? 0;
-            if (concepto || montoFinal > 0) {
-              const gastoObj = { concepto, monto: montoFinal };
-              if (g.origen) gastoObj.origen = g.origen;
-              if (g.nombre) gastoObj.nombre = g.nombre;
-              gastosLimpios.push(gastoObj);
-            }
-          }
-
-          const precioVentaRaw = inpVenta.value.trim();
-          let ventaPrecio = null;
-          if (precioVentaRaw !== "") {
-            ventaPrecio = parsearPesos(precioVentaRaw);
-            if (ventaPrecio === null || !Number.isFinite(ventaPrecio) || ventaPrecio <= 0) {
-              marcarError(inpVenta, "El precio de venta debe ser mayor a 0 (o déjalo vacío)");
-              return;
-            }
-          }
-
-          let pack = null;
-          if (!esKilo && chkPack.checked) {
-            const u = parsearCantidad(inpPackUnid.value);
-            if (u === null || !Number.isFinite(u) || !Number.isInteger(u) || u < 2) {
-              marcarError(inpPackUnid, "Las unidades del pack deben ser un entero mayor o igual a 2");
-              return;
-            }
-            const p = parsearPesos(inpPackPrecio.value);
-            if (p === null || !Number.isFinite(p) || p <= 0) {
-              marcarError(inpPackPrecio, "El precio del pack debe ser mayor a 0");
-              return;
-            }
-            pack = { unidades: u, precio: p };
-          }
-
-          let listaVariantes = null;
-          if (!esEdicion && chkVariantes.checked) {
-            listaVariantes = inpVariantesMulti.value
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean);
-            if (listaVariantes.length === 0) {
-              marcarError(inpVariantesMulti, "Escribe al menos una variante (una por línea)");
-              return;
-            }
-          }
-
-          const codigo = inpCodigo.value.trim();
-          if (codigo) {
-            const duplicado = productos.find(
-              (p) => (!esEdicion || p.id !== base.id) && String(p.codigo || "").trim().toLowerCase() === codigo.toLowerCase()
-            );
-            if (duplicado) {
-              const guardarIgual = await confirmar(
-                `El código "${codigo}" ya lo usa "${duplicado.nombre}". ¿Guardar de todas formas?`,
-                "Código repetido"
-              );
-              if (!guardarIgual) {
-                inpCodigo.focus();
-                return;
-              }
-            }
-          }
-
-          const ahora = new Date().toISOString();
-
-          const registro = {
-            id: esEdicion ? base.id : `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            codigo,
-            nombre,
-            grupo: inpGrupo.value.trim() || nombre,
-            variante: inpVariante.value.trim(),
-            categoria: inpCategoria.value.trim() || "Aseo",
-            tipo: selTipo.value,
-            formaVenta: selForma.value,
-            stock,
-            stockMinimo,
-            compraPrecio,
-            unidadesPorCompra,
-            gastos: gastosLimpios,
-            ventaPrecio,
-            pack,
-            precioProvisorio: ventaPrecio !== null ? false : Boolean(base.precioProvisorio),
-            nota: inpNota.value.trim(),
-            activo: estadoForm.activo,
-            creado: esEdicion && base.creado ? base.creado : ahora,
-            actualizado: ahora
-          };
-          if (esFotoValida(estadoForm.foto)) {
-            registro.foto = estadoForm.foto;
-          }
-
           procesandoGuardar = true;
           try {
+            limpiarErroresForm(form);
+
+            const nombre = inpNombre.value.trim();
+            if (!nombre) {
+              marcarError(inpNombre, "El nombre es obligatorio");
+              return;
+            }
+
+            const esKilo = selForma.value === "kilo";
+
+            let stock = parsearCantidad(inpStock.value);
+            if (stock === null) {
+              if (esEdicion) {
+                const stockAnterior = Number(base.stock) || 0;
+                const mantener = await confirmar(
+                  `El stock quedó vacío. ¿Dejar el stock anterior (${formatoCantidad(stockAnterior)})?`,
+                  "Stock vacío"
+                );
+                if (!mantener) {
+                  marcarError(inpStock, "Ingresa el stock actual");
+                  return;
+                }
+                stock = stockAnterior;
+              } else {
+                const usarCero = await confirmar(
+                  "El stock quedó vacío. ¿Guardar el producto con stock 0?",
+                  "Stock vacío"
+                );
+                if (!usarCero) {
+                  marcarError(inpStock, "Ingresa el stock actual");
+                  return;
+                }
+                stock = 0;
+              }
+            } else if (!Number.isFinite(stock)) {
+              marcarError(inpStock, "Ingresa un stock válido");
+              return;
+            } else if (!esKilo && !Number.isInteger(stock)) {
+              marcarError(inpStock, "Para unidad o paquete, el stock debe ser entero");
+              return;
+            }
+
+            const stockMinimo = parsearCantidad(inpStockMin.value);
+            if (stockMinimo === null || !Number.isFinite(stockMinimo) || stockMinimo < 0) {
+              marcarError(inpStockMin, "El stock mínimo debe ser 0 o mayor");
+              return;
+            }
+            if (!esKilo && !Number.isInteger(stockMinimo)) {
+              marcarError(inpStockMin, "Para unidad o paquete, el stock mínimo debe ser entero");
+              return;
+            }
+
+            const compraParsed = parsearPesos(inpCompra.value);
+            if (Number.isNaN(compraParsed) || (compraParsed !== null && compraParsed < 0)) {
+              marcarError(inpCompra, "El costo no puede ser negativo ni inválido");
+              return;
+            }
+            const compraPrecio = compraParsed ?? 0;
+
+            const unidadesPorCompra = parsearCantidad(inpUnidades.value);
+            if (unidadesPorCompra === null || !Number.isFinite(unidadesPorCompra) || unidadesPorCompra <= 0) {
+              marcarError(inpUnidades, "Las unidades por compra deben ser mayores a 0");
+              return;
+            }
+
+            const inputsGastosMonto = listaGastosEl.querySelectorAll(".gasto-fila input:nth-child(2)");
+            const gastosLimpios = [];
+            for (let i = 0; i < estadoForm.gastos.length; i++) {
+              const g = estadoForm.gastos[i];
+              const textoMonto = g._texto !== undefined ? g._texto : String(g.monto ?? 0);
+              const monto = parsearPesos(textoMonto);
+              const campoMonto = inputsGastosMonto[i] || inpCompra;
+              if (Number.isNaN(monto) || (monto !== null && monto < 0)) {
+                marcarError(campoMonto, "Los gastos no pueden ser negativos ni inválidos");
+                return;
+              }
+              const concepto = String(g.concepto || g.nombre || "").trim();
+              if (monto === null && concepto) {
+                marcarError(campoMonto, "Ingresa el monto del gasto");
+                return;
+              }
+              const montoFinal = monto ?? 0;
+              if (concepto || montoFinal > 0) {
+                const gastoObj = { concepto, monto: montoFinal };
+                if (g.origen) gastoObj.origen = g.origen;
+                if (g.nombre) gastoObj.nombre = g.nombre;
+                gastosLimpios.push(gastoObj);
+              }
+            }
+
+            const precioVentaRaw = inpVenta.value.trim();
+            let ventaPrecio = null;
+            if (precioVentaRaw !== "") {
+              ventaPrecio = parsearPesos(precioVentaRaw);
+              if (ventaPrecio === null || !Number.isFinite(ventaPrecio) || ventaPrecio <= 0) {
+                marcarError(inpVenta, "El precio de venta debe ser mayor a 0 (o déjalo vacío)");
+                return;
+              }
+            }
+
+            let pack = null;
+            if (!esKilo && chkPack.checked) {
+              const u = parsearCantidad(inpPackUnid.value);
+              if (u === null || !Number.isFinite(u) || !Number.isInteger(u) || u < 2) {
+                marcarError(inpPackUnid, "Las unidades del pack deben ser un entero mayor o igual a 2");
+                return;
+              }
+              const p = parsearPesos(inpPackPrecio.value);
+              if (p === null || !Number.isFinite(p) || p <= 0) {
+                marcarError(inpPackPrecio, "El precio del pack debe ser mayor a 0");
+                return;
+              }
+              pack = { unidades: u, precio: p };
+            }
+
+            let listaVariantes = null;
+            if (!esEdicion && chkVariantes.checked) {
+              listaVariantes = inpVariantesMulti.value
+                .split(/\r?\n/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+              if (listaVariantes.length === 0) {
+                marcarError(inpVariantesMulti, "Escribe al menos una variante (una por línea)");
+                return;
+              }
+            }
+
+            const codigo = inpCodigo.value.trim();
+            if (codigo) {
+              const duplicado = productos.find(
+                (p) =>
+                  (!esEdicion || p.id !== base.id) &&
+                  String(p.codigo || "").trim().toLowerCase() === codigo.toLowerCase()
+              );
+              if (duplicado) {
+                const guardarIgual = await confirmar(
+                  `El código "${codigo}" ya lo usa "${duplicado.nombre}". ¿Guardar de todas formas?`,
+                  "Código repetido"
+                );
+                if (!guardarIgual) {
+                  inpCodigo.focus();
+                  return;
+                }
+              }
+            }
+
+            const ahora = new Date().toISOString();
+
+            const registro = {
+              id: esEdicion ? base.id : `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              codigo,
+              nombre,
+              grupo: inpGrupo.value.trim() || nombre,
+              variante: inpVariante.value.trim(),
+              categoria: inpCategoria.value.trim() || "Aseo",
+              tipo: selTipo.value,
+              formaVenta: selForma.value,
+              stock,
+              stockMinimo,
+              compraPrecio,
+              unidadesPorCompra,
+              gastos: gastosLimpios,
+              ventaPrecio,
+              pack,
+              precioProvisorio: ventaPrecio !== null ? false : Boolean(base.precioProvisorio),
+              nota: inpNota.value.trim(),
+              activo: estadoForm.activo,
+              creado: esEdicion && base.creado ? base.creado : ahora,
+              actualizado: ahora
+            };
+            if (esFotoValida(estadoForm.foto)) {
+              registro.foto = estadoForm.foto;
+            }
+
             await conBloqueo(btnGuardar, async () => {
               if (listaVariantes) {
                 const marca = Date.now();
@@ -1349,7 +1371,7 @@ export function render(contenedor) {
       datalistGrupos,
       // Lo esencial, siempre a la vista
       grupoFoto,
-      el("div", { className: "grupo-campo" }, el("label", {}, "Nombre *"), inpNombre),
+      grupoCampo("Nombre *", inpNombre),
       el(
         "div",
         { className: "fila-2" },
@@ -1378,7 +1400,7 @@ export function render(contenedor) {
           el(
             "div",
             { className: "grupo-campo" },
-            lblGastos,
+            rotuloGastos.nodo,
             listaGastosEl,
             el(
               "button",
@@ -1411,11 +1433,11 @@ export function render(contenedor) {
           el(
             "div",
             { className: "fila-2" },
-            el("div", { className: "grupo-campo" }, el("label", {}, "Categoría"), inpCategoria),
+            grupoCampo("Categoría", inpCategoria),
             el(
               "div",
               { className: "grupo-campo" },
-              el("label", {}, "Se vende por"),
+              etiquetaParaCampo(el("label", {}, "Se vende por"), selForma),
               selForma
             )
           ),
@@ -1424,7 +1446,7 @@ export function render(contenedor) {
           el(
             "div",
             { className: "fila-2" },
-            el("div", { className: "grupo-campo" }, el("label", {}, "Grupo (para variantes)"), inpGrupo),
+            grupoCampo("Grupo (para variantes)", inpGrupo),
             grupoVarianteSimple
           ),
           !esEdicion
@@ -1438,10 +1460,10 @@ export function render(contenedor) {
           el(
             "div",
             { className: "fila-2" },
-            el("div", { className: "grupo-campo" }, el("label", {}, "Código"), inpCodigo),
-            el("div", { className: "grupo-campo" }, el("label", {}, "Tipo"), selTipo)
+            grupoCampo("Código", inpCodigo),
+            grupoCampo("Tipo", selTipo)
           ),
-          el("div", { className: "grupo-campo" }, el("label", {}, "Nota"), inpNota)
+          grupoCampo("Nota", inpNota)
         )
       ),
       esEdicion ? zonaAccionesExtra : null,
@@ -1672,4 +1694,10 @@ export function render(contenedor) {
   }
 
   cargarDatos();
+
+  return {
+    destruir() {
+      destruido = true;
+    }
+  };
 }

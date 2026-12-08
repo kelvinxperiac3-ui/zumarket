@@ -533,6 +533,153 @@ export function costoNuevoLinea(producto, linea, parteFlete = 0) {
 }
 
 /**
+ * Indica si una compra existente `otra` es posterior a `base` (excluye anuladas y la misma compra).
+ * @param {object|null|undefined} otra
+ * @param {object|null|undefined} base
+ * @returns {boolean}
+ */
+export function esCompraPosterior(otra, base) {
+  if (!otra || !base || otra.id === base.id || otra.anulada) return false;
+  const tOtra = new Date(otra.fecha).getTime();
+  const tBase = new Date(base.fecha).getTime();
+  if (Number.isFinite(tOtra) && Number.isFinite(tBase) && tOtra !== tBase) {
+    return tOtra > tBase;
+  }
+  return String(otra.creado || otra.id || "") > String(base.creado || base.id || "");
+}
+
+/**
+ * Aplica una línea de compra sobre un producto.
+ * Si existe una compra posterior (`tuvoPosterior`), solo suma el stock sin pisar costos ni precio de venta.
+ * @param {object} producto
+ * @param {object} linea
+ * @param {number} fletePorUnidadGuardado
+ * @param {boolean} tuvoPosterior
+ * @param {string} ahoraISO
+ * @returns {{ producto: object, linea: object, unidadesSumar: number, stockAntes: number, stockDespues: number }}
+ */
+export function aplicarCompraAProducto(producto, linea, fletePorUnidadGuardado, tuvoPosterior, ahoraISO) {
+  const bultos = redondearCantidad(linea?.bultos);
+  const unidadesPorBulto = redondearCantidad(linea?.unidadesPorBulto);
+  const precioBulto = Math.round(Number(linea?.precioBulto) || 0);
+
+  const stockAntes = redondearCantidad(producto?.stock);
+  const unidadesSumar = redondearCantidad(bultos * unidadesPorBulto);
+  const stockDespues = redondearCantidad(stockAntes + unidadesSumar);
+
+  const compraPrecioAnterior = Number(producto?.compraPrecio) || 0;
+  const unidadesPorCompraAnterior = Number(producto?.unidadesPorCompra) > 0 ? Number(producto.unidadesPorCompra) : 1;
+  const gastoFletePrevio = Array.isArray(producto?.gastos)
+    ? producto.gastos.find((g) => g?.origen === "compra") || null
+    : null;
+  const gastoFleteAnterior = gastoFletePrevio ? { ...gastoFletePrevio } : null;
+  const costoUnitarioAnterior = costoUnitarioVenta(producto);
+
+  const lineaNormalizada = {
+    ...linea,
+    bultos,
+    unidadesPorBulto,
+    precioBulto
+  };
+
+  const prodCalculado = productoDespuesDeCompra(producto, lineaNormalizada, fletePorUnidadGuardado);
+  const costoUnitarioNuevo = costoUnitarioVenta(prodCalculado);
+
+  const prodActualizado = tuvoPosterior
+    ? { ...(producto || {}), stock: stockDespues, actualizado: ahoraISO }
+    : { ...prodCalculado, stock: stockDespues, actualizado: ahoraISO };
+
+  const lineaGuardada = {
+    productoId: producto.id,
+    nombre: linea?.nombre || (producto?.variante ? `${producto.nombre} (${producto.variante})` : producto?.nombre),
+    bultos,
+    unidadesPorBulto,
+    precioBulto,
+    fletePorUnidad: fletePorUnidadGuardado,
+    costoUnitarioAnterior,
+    costoUnitarioNuevo,
+    compraPrecioAnterior,
+    unidadesPorCompraAnterior,
+    gastoFleteAnterior
+  };
+
+  if (Number(lineaNormalizada.nuevoPrecioVenta) > 0) {
+    lineaGuardada.nuevoPrecioVenta = Math.round(Number(lineaNormalizada.nuevoPrecioVenta));
+    if (!tuvoPosterior) {
+      const ventaRaw = producto?.ventaPrecio;
+      lineaGuardada.ventaPrecioAnterior =
+        ventaRaw === null || ventaRaw === undefined || ventaRaw === "" ? null : Number(ventaRaw);
+      lineaGuardada.precioProvisorioAnterior = Boolean(producto?.precioProvisorio);
+    }
+  }
+
+  return {
+    producto: prodActualizado,
+    linea: lineaGuardada,
+    unidadesSumar,
+    stockAntes,
+    stockDespues
+  };
+}
+
+/**
+ * Revierte una línea de compra al anularla: resta el stock y, si no hubo compra posterior,
+ * restaura costos, flete y el precio de venta anterior (solo si sigue siendo el puesto por esta compra).
+ * @param {object} producto
+ * @param {object} linea
+ * @param {boolean} tuvoPosterior
+ * @param {string} ahoraISO
+ * @returns {{ producto: object, unidadesSumadas: number, stockAntes: number, stockDespues: number }}
+ */
+export function revertirCompraEnProducto(producto, linea, tuvoPosterior, ahoraISO) {
+  const stockAntes = redondearCantidad(producto?.stock);
+  const unidadesSumadas = redondearCantidad((Number(linea?.bultos) || 0) * (Number(linea?.unidadesPorBulto) || 1));
+  const stockDespues = redondearCantidad(stockAntes - unidadesSumadas);
+
+  const prod = {
+    ...(producto || {}),
+    stock: stockDespues,
+    actualizado: ahoraISO
+  };
+
+  if (!tuvoPosterior) {
+    if (linea?.compraPrecioAnterior !== undefined && linea?.compraPrecioAnterior !== null) {
+      prod.compraPrecio = linea.compraPrecioAnterior;
+    }
+    if (linea?.unidadesPorCompraAnterior !== undefined && linea?.unidadesPorCompraAnterior !== null) {
+      prod.unidadesPorCompra = linea.unidadesPorCompraAnterior;
+    }
+    const otrosGastos = Array.isArray(producto?.gastos)
+      ? producto.gastos.filter((g) => g?.origen !== "compra").map((g) => ({ ...g }))
+      : [];
+    prod.gastos = linea?.gastoFleteAnterior ? [...otrosGastos, { ...linea.gastoFleteAnterior }] : otrosGastos;
+
+    const nuevoVenta = Math.round(Number(linea?.nuevoPrecioVenta));
+    if (
+      Number.isFinite(nuevoVenta) &&
+      nuevoVenta > 0 &&
+      linea?.ventaPrecioAnterior !== undefined &&
+      producto?.ventaPrecio !== null &&
+      producto?.ventaPrecio !== undefined &&
+      producto?.ventaPrecio !== "" &&
+      Math.round(Number(producto.ventaPrecio)) === nuevoVenta
+    ) {
+      prod.ventaPrecio = linea.ventaPrecioAnterior;
+      if (linea.precioProvisorioAnterior !== undefined) {
+        prod.precioProvisorio = Boolean(linea.precioProvisorioAnterior);
+      }
+    }
+  }
+
+  return {
+    producto: prod,
+    unidadesSumadas,
+    stockAntes,
+    stockDespues
+  };
+}
+
+/**
  * Calcula los totales de una compra (productos, flete y total general).
  * @param {Array<{ bultos?: number, precioBulto?: number }>} lineas
  * @param {number} [flete]

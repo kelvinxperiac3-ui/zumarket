@@ -24,7 +24,8 @@ function obtenerModuloDeRuta(ruta) {
 
 function obtenerRutaActual() {
   const hash = window.location.hash.replace(/^#/, "").trim().toLowerCase();
-  return RUTAS[hash] ? hash : "vender";
+  // Object.hasOwn: «#__proto__» o «#constructor» no son pantallas.
+  return Object.hasOwn(RUTAS, hash) ? hash : "vender";
 }
 
 const TITULOS = {

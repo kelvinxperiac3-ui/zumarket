@@ -7,9 +7,11 @@ import { esFotoValida } from "./fotos.js";
 
 /**
  * Valida la estructura de un objeto de respaldo de Zumarket.
+ * No modifica el objeto recibido: si hay fotos dañadas, las descarta en `datos`,
+ * que es la copia limpia que debe importarse.
  * @param {unknown} obj
  * @param {number} versionActual
- * @returns {{ ok: boolean, error: string|null, resumen: { productos: number, ventas: number, movimientos?: number, compras?: number } }}
+ * @returns {{ ok: boolean, error: string|null, resumen: { productos: number, ventas: number, movimientos?: number, compras?: number }, datos?: object }}
  */
 export function validarRespaldo(obj, versionActual = 3) {
   const vacio = { productos: 0, ventas: 0 };
@@ -59,6 +61,7 @@ export function validarRespaldo(obj, versionActual = 3) {
     return { ok: false, error: "La configuración del respaldo está dañada.", resumen: vacio };
   }
 
+  const productosLimpios = [];
   for (const prod of tablas.productos) {
     if (
       !prod ||
@@ -82,7 +85,11 @@ export function validarRespaldo(obj, versionActual = 3) {
       };
     }
     if (prod.foto !== undefined && prod.foto !== null && !esFotoValida(prod.foto)) {
-      delete prod.foto;
+      // Se descarta la foto en una copia: el respaldo recibido no se modifica.
+      const { foto, ...sinFoto } = prod;
+      productosLimpios.push(sinFoto);
+    } else {
+      productosLimpios.push(prod);
     }
   }
 
@@ -99,6 +106,31 @@ export function validarRespaldo(obj, versionActual = 3) {
         error: "Una de las ventas del respaldo no es válida.",
         resumen: vacio
       };
+    }
+    const montoMalo = montoInvalido(venta, MONTOS_VENTA);
+    if (montoMalo) {
+      return {
+        ok: false,
+        error: `La venta «${venta.id}» del respaldo tiene un monto dañado (${montoMalo}).`,
+        resumen: vacio
+      };
+    }
+    for (const item of venta.items) {
+      if (!item || typeof item !== "object") {
+        return {
+          ok: false,
+          error: "Una de las ventas del respaldo no es válida (tiene un ítem dañado).",
+          resumen: vacio
+        };
+      }
+      const itemMalo = montoInvalido(item, MONTOS_ITEM_VENTA);
+      if (itemMalo) {
+        return {
+          ok: false,
+          error: `Una línea de la venta «${venta.id}» del respaldo tiene un monto dañado (${itemMalo}).`,
+          resumen: vacio
+        };
+      }
     }
   }
 
@@ -136,6 +168,49 @@ export function validarRespaldo(obj, versionActual = 3) {
           resumen: vacio
         };
       }
+      const montoMalo = montoInvalido(comp, MONTOS_COMPRA);
+      if (montoMalo) {
+        return {
+          ok: false,
+          error: `La compra «${comp.id}» del respaldo tiene un monto dañado (${montoMalo}).`,
+          resumen: vacio
+        };
+      }
+      for (const linea of comp.lineas) {
+        if (!linea || typeof linea !== "object") {
+          return {
+            ok: false,
+            error: "Una de las compras del respaldo no es válida (tiene una línea dañada).",
+            resumen: vacio
+          };
+        }
+        const lineaMala = montoInvalido(linea, MONTOS_LINEA_COMPRA);
+        if (lineaMala) {
+          return {
+            ok: false,
+            error: `Una línea de la compra «${comp.id}» del respaldo tiene un monto dañado (${lineaMala}).`,
+            resumen: vacio
+          };
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(tablas.ajustes)) {
+    for (const ajuste of tablas.ajustes) {
+      if (
+        !ajuste ||
+        typeof ajuste !== "object" ||
+        Array.isArray(ajuste) ||
+        typeof ajuste.clave !== "string" ||
+        ajuste.clave.trim().length === 0
+      ) {
+        return {
+          ok: false,
+          error: "La configuración del respaldo está dañada (un ajuste no tiene clave).",
+          resumen: vacio
+        };
+      }
     }
   }
 
@@ -153,8 +228,68 @@ export function validarRespaldo(obj, versionActual = 3) {
   return {
     ok: true,
     error: null,
-    resumen
+    resumen,
+    datos: { ...obj, tablas: { ...tablas, productos: productosLimpios } }
   };
+}
+
+/**
+ * Reconstruye los identificadores de producto de una compra a partir de sus líneas, sin duplicados.
+ * @param {Array<{ productoId?: string }>} lineas
+ * @returns {string[]}
+ */
+export function productoIdsDesdeLineas(lineas) {
+  const ids = [];
+  if (!Array.isArray(lineas)) return ids;
+  for (const linea of lineas) {
+    const id = linea?.productoId;
+    if (typeof id !== "string" || id.trim().length === 0) continue;
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+// Montos que pueden faltar (o ser null), pero si vienen deben ser números reales no negativos.
+const MONTOS_VENTA = [
+  { campo: "total", nombre: "total" },
+  { campo: "costoTotal", nombre: "costo total" },
+  { campo: "montoPagado", nombre: "monto pagado" },
+  { campo: "vuelto", nombre: "vuelto" }
+];
+
+const MONTOS_ITEM_VENTA = [
+  { campo: "cantidad", nombre: "cantidad" },
+  { campo: "precioUnitario", nombre: "precio unitario" },
+  { campo: "subtotal", nombre: "subtotal" }
+];
+
+const MONTOS_COMPRA = [
+  { campo: "total", nombre: "total" },
+  { campo: "totalProductos", nombre: "total de productos" },
+  { campo: "flete", nombre: "envío" }
+];
+
+const MONTOS_LINEA_COMPRA = [
+  { campo: "bultos", nombre: "cantidad de bultos" },
+  { campo: "unidadesPorBulto", nombre: "unidades por bulto" },
+  { campo: "precioBulto", nombre: "precio por bulto" },
+  { campo: "fletePorUnidad", nombre: "envío por unidad" },
+  { campo: "nuevoPrecioVenta", nombre: "precio de venta nuevo" }
+];
+
+/**
+ * Devuelve el nombre del primer monto inválido (no numérico o negativo), o null si todos están bien.
+ * @param {object} obj
+ * @param {Array<{ campo: string, nombre: string }>} campos
+ * @returns {string|null}
+ */
+function montoInvalido(obj, campos) {
+  for (const { campo, nombre } of campos) {
+    const valor = obj[campo];
+    if (valor === undefined || valor === null) continue;
+    if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0) return nombre;
+  }
+  return null;
 }
 
 // Campos numéricos del producto: pueden faltar (o ser null), pero si vienen deben ser números reales.

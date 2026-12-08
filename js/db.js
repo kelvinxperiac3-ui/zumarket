@@ -4,17 +4,21 @@
  */
 
 import {
-  costoUnitarioVenta,
+  aplicarCompraAProducto,
+  esCompraPosterior,
   fletePorUnidad as calcularFletePorUnidad,
-  productoDespuesDeCompra,
   redondearCantidad,
   redondearFleteUnitario,
-  repartirFlete
+  repartirFlete,
+  revertirCompraEnProducto
 } from "./precios.js";
-import { validarRespaldo } from "./respaldo.js";
+import { productoIdsDesdeLineas, validarRespaldo } from "./respaldo.js";
 
 const NOMBRE_DB = "zumarket-db";
 export const VERSION_ESQUEMA = 3;
+
+// Copia vieja que guardaban versiones anteriores dentro de ajustes; ya no se usa ni se exporta.
+const CLAVE_COPIA_PRE_IMPORTAR = "copiaAntesDeImportar";
 
 let dbInstancia = null;
 let promesaApertura = null;
@@ -521,7 +525,13 @@ export function registrarCompra(compra) {
     const stCompras = tx.objectStore("compras");
     const stProductos = tx.objectStore("productos");
     const stMovimientos = tx.objectStore("movimientos");
+    const idxProductoIds = stCompras.index("productoIds");
     const ahoraRegistro = new Date().toISOString();
+    const compraBase = {
+      ...compra,
+      fecha: compra.fecha || ahoraRegistro,
+      creado: compra.creado || ahoraRegistro
+    };
     const fleteTotal = Math.max(0, Math.round(Number(compra.flete) || 0));
     const partesFlete = repartirFlete(lineasEntrada, fleteTotal);
     const lineasGuardadas = [];
@@ -529,9 +539,7 @@ export function registrarCompra(compra) {
     function procesarLinea(indice) {
       if (indice >= lineasEntrada.length) {
         const compraFinal = {
-          ...compra,
-          fecha: compra.fecha || ahoraRegistro,
-          creado: compra.creado || ahoraRegistro,
+          ...compraBase,
           flete: fleteTotal,
           lineas: lineasGuardadas,
           productoIds: [...new Set(lineasGuardadas.map((l) => l.productoId))]
@@ -563,73 +571,51 @@ export function registrarCompra(compra) {
           return;
         }
 
-        const stockAntes = redondearCantidad(actual.stock);
-        const unidadesSumar = redondearCantidad(bultos * unidadesPorBulto);
-        const stockDespues = redondearCantidad(stockAntes + unidadesSumar);
+        const reqOtras = idxProductoIds.getAll(IDBKeyRange.only(linea.productoId));
+        reqOtras.onsuccess = () => {
+          const otras = Array.isArray(reqOtras.result) ? reqOtras.result : [];
+          const tuvoPosterior = otras.some((c) => esCompraPosterior(c, compraBase));
 
-        const compraPrecioAnterior = Number(actual.compraPrecio) || 0;
-        const unidadesPorCompraAnterior = Number(actual.unidadesPorCompra) > 0 ? Number(actual.unidadesPorCompra) : 1;
-        const gastoFletePrevio = Array.isArray(actual.gastos)
-          ? actual.gastos.find((g) => g?.origen === "compra") || null
-          : null;
-        const gastoFleteAnterior = gastoFletePrevio ? { ...gastoFletePrevio } : null;
-        const costoUnitarioAnterior = costoUnitarioVenta(actual);
+          const fleteExacto =
+            linea.fletePorUnidad !== undefined && linea.fletePorUnidad !== null
+              ? Number(linea.fletePorUnidad) || 0
+              : calcularFletePorUnidad(partesFlete[indice], bultos, unidadesPorBulto);
+          const fletePorUnidadGuardado = redondearFleteUnitario(fleteExacto);
 
-        const fleteExacto =
-          linea.fletePorUnidad !== undefined && linea.fletePorUnidad !== null
-            ? Number(linea.fletePorUnidad) || 0
-            : calcularFletePorUnidad(partesFlete[indice], bultos, unidadesPorBulto);
-        const fletePorUnidadGuardado = redondearFleteUnitario(fleteExacto);
+          const {
+            producto: prodActualizado,
+            linea: lineaGuardada,
+            unidadesSumar,
+            stockAntes,
+            stockDespues
+          } = aplicarCompraAProducto(
+            actual,
+            { ...linea, bultos, unidadesPorBulto, precioBulto },
+            fletePorUnidadGuardado,
+            tuvoPosterior,
+            ahoraRegistro
+          );
 
-        const lineaNormalizada = {
-          ...linea,
-          bultos,
-          unidadesPorBulto,
-          precioBulto
+          lineasGuardadas.push(lineaGuardada);
+          stProductos.put(prodActualizado);
+
+          const mov = {
+            id: generarIdMovimiento(indice),
+            fecha: ahoraRegistro,
+            productoId: actual.id,
+            tipo: "compra",
+            cantidad: unidadesSumar,
+            stockAntes,
+            stockDespues,
+            compraId: compra.id
+          };
+          if (compra.proveedor) {
+            mov.motivo = `Compra: ${compra.proveedor}`;
+          }
+          stMovimientos.put(mov);
+
+          procesarLinea(indice + 1);
         };
-
-        const prodActualizado = productoDespuesDeCompra(actual, lineaNormalizada, fletePorUnidadGuardado);
-        prodActualizado.stock = stockDespues;
-        prodActualizado.actualizado = ahoraRegistro;
-
-        const costoUnitarioNuevo = costoUnitarioVenta(prodActualizado);
-
-        const lineaGuardada = {
-          productoId: actual.id,
-          nombre: linea.nombre || (actual.variante ? `${actual.nombre} (${actual.variante})` : actual.nombre),
-          bultos,
-          unidadesPorBulto,
-          precioBulto,
-          fletePorUnidad: fletePorUnidadGuardado,
-          costoUnitarioAnterior,
-          costoUnitarioNuevo,
-          compraPrecioAnterior,
-          unidadesPorCompraAnterior,
-          gastoFleteAnterior
-        };
-        if (lineaNormalizada.nuevoPrecioVenta > 0) {
-          lineaGuardada.nuevoPrecioVenta = Math.round(Number(lineaNormalizada.nuevoPrecioVenta));
-        }
-
-        lineasGuardadas.push(lineaGuardada);
-        stProductos.put(prodActualizado);
-
-        const mov = {
-          id: generarIdMovimiento(indice),
-          fecha: ahoraRegistro,
-          productoId: actual.id,
-          tipo: "compra",
-          cantidad: unidadesSumar,
-          stockAntes,
-          stockDespues,
-          compraId: compra.id
-        };
-        if (compra.proveedor) {
-          mov.motivo = `Compra: ${compra.proveedor}`;
-        }
-        stMovimientos.put(mov);
-
-        procesarLinea(indice + 1);
       };
     }
 
@@ -637,16 +623,8 @@ export function registrarCompra(compra) {
   });
 }
 
-function esCompraPosterior(otra, base) {
-  if (!otra || otra.id === base.id || otra.anulada) return false;
-  const tOtra = new Date(otra.fecha).getTime();
-  const tBase = new Date(base.fecha).getTime();
-  if (tOtra !== tBase) return tOtra > tBase;
-  return String(otra.creado || otra.id) > String(base.creado || base.id);
-}
-
 /**
- * Anula una compra, resta el stock sumado y restaura costos/flete anteriores
+ * Anula una compra, resta el stock sumado y restaura costos/flete/precio de venta anteriores
  * solo si el producto no tuvo otra compra posterior no anulada.
  * @param {string} idCompra
  * @param {string} [motivo]
@@ -703,33 +681,14 @@ export function anularCompraDB(idCompra, motivo = "") {
             const otras = Array.isArray(reqOtras.result) ? reqOtras.result : [];
             const tuvoPosterior = otras.some((c) => esCompraPosterior(c, compra));
 
-            const stockAntes = redondearCantidad(prod.stock);
-            const unidadesSumadas = redondearCantidad((Number(linea.bultos) || 0) * (Number(linea.unidadesPorBulto) || 1));
-            const stockDespues = redondearCantidad(stockAntes - unidadesSumadas);
+            const { producto: prodActualizado, unidadesSumadas, stockAntes, stockDespues } =
+              revertirCompraEnProducto(prod, linea, tuvoPosterior, ahora);
 
-            prod.stock = stockDespues;
-            prod.actualizado = ahora;
-
-            if (!tuvoPosterior) {
-              if (linea.compraPrecioAnterior !== undefined && linea.compraPrecioAnterior !== null) {
-                prod.compraPrecio = linea.compraPrecioAnterior;
-              }
-              if (linea.unidadesPorCompraAnterior !== undefined && linea.unidadesPorCompraAnterior !== null) {
-                prod.unidadesPorCompra = linea.unidadesPorCompraAnterior;
-              }
-              const otrosGastos = Array.isArray(prod.gastos)
-                ? prod.gastos.filter((g) => g?.origen !== "compra").map((g) => ({ ...g }))
-                : [];
-              if (linea.gastoFleteAnterior) {
-                prod.gastos = [...otrosGastos, { ...linea.gastoFleteAnterior }];
-              } else {
-                prod.gastos = otrosGastos;
-              }
-            } else {
+            if (tuvoPosterior) {
               conCompraPosterior.push(linea.nombre || prod.nombre);
             }
 
-            stProductos.put(prod);
+            stProductos.put(prodActualizado);
 
             const mov = {
               id: generarIdMovimiento(indice),
@@ -776,7 +735,13 @@ export async function exportarTodo() {
     app: "Zumarket",
     versionEsquema: VERSION_ESQUEMA,
     fecha: new Date().toISOString(),
-    tablas: { productos, ventas, movimientos, compras, ajustes }
+    tablas: {
+      productos,
+      ventas,
+      movimientos,
+      compras,
+      ajustes: (ajustes || []).filter((a) => a?.clave !== CLAVE_COPIA_PRE_IMPORTAR)
+    }
   };
 }
 
@@ -791,11 +756,18 @@ export async function importarTodo(respaldo) {
     throw new Error(validacion.error);
   }
 
-  const productos = respaldo.tablas.productos;
-  const ventas = respaldo.tablas.ventas;
-  const movimientos = Array.isArray(respaldo.tablas.movimientos) ? respaldo.tablas.movimientos : [];
-  const compras = Array.isArray(respaldo.tablas.compras) ? respaldo.tablas.compras : [];
-  const ajustes = Array.isArray(respaldo.tablas.ajustes) ? respaldo.tablas.ajustes : [];
+  const productos = validacion.datos.tablas.productos;
+  const ventas = validacion.datos.tablas.ventas;
+  const movimientos = Array.isArray(validacion.datos.tablas.movimientos)
+    ? validacion.datos.tablas.movimientos
+    : [];
+  // El índice productoIds de cada compra se reconstruye desde sus líneas y la copia vieja se descarta.
+  const compras = (Array.isArray(validacion.datos.tablas.compras) ? validacion.datos.tablas.compras : []).map(
+    (compra) => ({ ...compra, productoIds: productoIdsDesdeLineas(compra.lineas) })
+  );
+  const ajustes = (Array.isArray(validacion.datos.tablas.ajustes) ? validacion.datos.tablas.ajustes : []).filter(
+    (a) => a.clave !== CLAVE_COPIA_PRE_IMPORTAR
+  );
 
   return ejecutarTransaccion(["productos", "ventas", "movimientos", "compras", "ajustes"], "readwrite", (tx, setResultado) => {
     const stProductos = tx.objectStore("productos");

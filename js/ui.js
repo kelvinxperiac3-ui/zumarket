@@ -51,6 +51,55 @@ export function limpiar(nodo) {
   nodo.replaceChildren();
 }
 
+let contadorEtiquetas = 0;
+
+function idUnicoCampos() {
+  contadorEtiquetas += 1;
+  return `campo-${contadorEtiquetas}`;
+}
+
+/**
+ * Une una etiqueta ya creada con su campo: le pone un id único al campo si no
+ * tiene y apunta el `for` de la etiqueta a ese id. Devuelve la etiqueta.
+ * @param {HTMLLabelElement} etiqueta
+ * @param {HTMLElement} campo
+ * @returns {HTMLLabelElement}
+ */
+export function etiquetaParaCampo(etiqueta, campo) {
+  if (!campo.id) campo.id = idUnicoCampos();
+  etiqueta.htmlFor = campo.id;
+  return etiqueta;
+}
+
+/**
+ * Crea un `<div class="grupo-campo">` con la etiqueta ya unida a su campo.
+ * Los elementos extra (ayuda, avisos…) van debajo del campo.
+ * @param {string} texto
+ * @param {HTMLElement} campo
+ * @param {...HTMLElement} extras
+ * @returns {HTMLDivElement}
+ */
+export function grupoCampo(texto, campo, ...extras) {
+  return el(
+    "div",
+    { className: "grupo-campo" },
+    etiquetaParaCampo(el("label", {}, texto), campo),
+    campo,
+    ...extras
+  );
+}
+
+/**
+ * Texto visible que nombra un grupo de botones (sin `<label>`): devuelve el
+ * nodo y su id para usar con `role="group"` y `aria-labelledby`.
+ * @param {string} texto
+ * @returns {{ id: string, nodo: HTMLElement }}
+ */
+export function etiquetaGrupo(texto) {
+  const id = `grupo-${idUnicoCampos()}`;
+  return { id, nodo: el("div", { id, className: "etiqueta-grupo" }, texto) };
+}
+
 /**
  * Devuelve hasta dos iniciales en mayúscula a partir del nombre del producto.
  * @param {string} nombre
@@ -175,12 +224,12 @@ export function toast(mensaje, tipo = "info", duracion = 2600, opciones = {}) {
     aviso.remove();
   };
 
+  // Si se puede tocar, es un <button>: Enter y Espacio funcionan solos.
   const aviso = el(
-    "div",
+    interactivo ? "button" : "div",
     {
+      type: interactivo ? "button" : null,
       className: `toast ${tipo}${interactivo ? " toast-interactivo" : ""}`,
-      role: interactivo ? "button" : null,
-      tabindex: interactivo ? 0 : null,
       onClick: interactivo
         ? () => {
             cerrarAviso();
@@ -224,6 +273,7 @@ export function crearBuscador({ placeholder = "Buscar...", valor = "", onInput }
     enterkeyhint: "search",
     className: "buscador-input",
     placeholder,
+    "aria-label": placeholder,
     value: valor,
     onInput: (e) => {
       const val = e.target.value;
@@ -320,6 +370,38 @@ let sincronizacionPendiente = false;
 const idEntradaActual = () => history.state?.zmModal ?? null;
 const modalAbierto = (id) => pilaModales.some((m) => m.id === id);
 
+const SELECTOR_ENFOCABLES =
+  "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Mantiene el foco dentro de una caja al presionar Tab o Shift+Tab.
+ * Lo usan las ventanas emergentes y la hoja «Tu pedido».
+ * @param {HTMLElement} caja
+ * @param {KeyboardEvent} evento
+ * @returns {boolean} true si el evento quedó atrapado
+ */
+export function atraparFocoEnCaja(caja, evento) {
+  const enfocables = [...caja.querySelectorAll(SELECTOR_ENFOCABLES)].filter((n) => n.offsetParent !== null);
+  if (enfocables.length === 0) {
+    evento.preventDefault();
+    caja.focus();
+    return true;
+  }
+  const primero = enfocables[0];
+  const ultimo = enfocables[enfocables.length - 1];
+  if (evento.shiftKey && (document.activeElement === primero || document.activeElement === caja)) {
+    evento.preventDefault();
+    ultimo.focus();
+    return true;
+  }
+  if (!evento.shiftKey && document.activeElement === ultimo) {
+    evento.preventDefault();
+    primero.focus();
+    return true;
+  }
+  return false;
+}
+
 // Al recargar con una ventana abierta, el navegador conserva la entrada: se limpia.
 if (typeof history !== "undefined" && idEntradaActual() !== null) {
   history.replaceState(null, "");
@@ -373,23 +455,7 @@ if (typeof window !== "undefined") {
       arriba.intentarCerrar();
     } else if (e.key === "Tab") {
       // Mantener el foco dentro de la ventana de arriba.
-      const enfocables = [...arriba.caja.querySelectorAll(
-        "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])"
-      )].filter((n) => n.offsetParent !== null);
-      if (enfocables.length === 0) {
-        e.preventDefault();
-        arriba.caja.focus();
-        return;
-      }
-      const primero = enfocables[0];
-      const ultimo = enfocables[enfocables.length - 1];
-      if (e.shiftKey && (document.activeElement === primero || document.activeElement === arriba.caja)) {
-        e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && document.activeElement === ultimo) {
-        e.preventDefault();
-        primero.focus();
-      }
+      atraparFocoEnCaja(arriba.caja, e);
     }
   });
 }
@@ -447,7 +513,9 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false, avis
   }
 
   const estadoInicial = avisarSiCambia ? snapshotCampos(caja) : null;
-  const hayCambios = () => avisarSiCambia && snapshotCampos(caja) !== estadoInicial;
+  // Mientras se guarda (p. ej. al cobrar), cerrar no debe preguntar «¿Salir sin guardar?».
+  let sinAviso = false;
+  const hayCambios = () => avisarSiCambia && !sinAviso && snapshotCampos(caja) !== estadoInicial;
 
   let cerrado = false;
   let confirmandoSalida = false;
@@ -514,7 +582,11 @@ export function mostrarModal({ titulo, contenido, alCerrar, apilar = false, avis
 
   caja.focus({ preventScroll: true });
   // Devuelve funciones sin argumentos para que onClick: cerrar no reciba el evento.
-  return { cerrar: () => cerrar(), intentarCerrar: () => intentarCerrar() };
+  return {
+    cerrar: () => cerrar(),
+    intentarCerrar: () => intentarCerrar(),
+    guardandoSinAviso: (activo) => { sinAviso = Boolean(activo); }
+  };
 }
 
 /**

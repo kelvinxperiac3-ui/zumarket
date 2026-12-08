@@ -28,8 +28,10 @@ import {
   crearBuscador,
   crearIcono,
   el,
+  etiquetaParaCampo,
   fechaLocalISO,
   formatoFechaHora,
+  grupoCampo,
   LIMITE_LISTA,
   limpiar,
   mostrarErrorCarga,
@@ -101,7 +103,11 @@ function guardarBorrador(borrador) {
   }
 }
 
-function limpiarBorrador() {
+/**
+ * Borra el borrador de compra guardado en localStorage.
+ * También lo usa Ajustes después de recuperar un respaldo.
+ */
+export function limpiarBorrador() {
   try {
     localStorage.removeItem(CLAVE_BORRADOR);
   } catch {
@@ -126,6 +132,7 @@ export function render(contenedor) {
   let limiteVisible = LIMITE_LISTA;
   let borrador = null;
   let enFormulario = false;
+  let destruido = false;
 
   const zonaPrincipal = el("div", {});
   contenedor.append(zonaPrincipal);
@@ -149,6 +156,7 @@ export function render(contenedor) {
   async function cargarDatos() {
     try {
       const [prods, comps] = await Promise.all([listar("productos"), listar("compras")]);
+      if (destruido) return;
       productos = prods;
       compras = comps.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
 
@@ -164,9 +172,11 @@ export function render(contenedor) {
 
       renderVista();
     } catch {
+      if (destruido) return;
       mostrarErrorCarga(contenedor, () => {
         limpiar(contenedor);
-        render(contenedor);
+        contenedor.append(zonaPrincipal);
+        cargarDatos();
       });
     }
   }
@@ -271,12 +281,7 @@ export function render(contenedor) {
               el(
                 "div",
                 { className: "tarjeta", style: "margin-bottom:0;background:var(--superficie-suave);" },
-                el(
-                  "div",
-                  { className: "grupo-campo" },
-                  el("label", {}, "Motivo (opcional)"),
-                  inpMotivo
-                ),
+                grupoCampo("Motivo (opcional)", inpMotivo),
                 el(
                   "div",
                   { className: "modal-acciones", style: "margin-top:8px;" },
@@ -380,7 +385,7 @@ export function render(contenedor) {
         className: "btn btn-primario btn-ancho",
         style: "margin-bottom:10px;",
         onClick: () => {
-          if (!borrador) {
+          if (!borrador || !tieneBorrador) {
             borrador = crearBorradorVacio();
           } else {
             borrador.abierto = true;
@@ -490,10 +495,17 @@ export function render(contenedor) {
       }
     });
 
+    const hoy = fechaLocalISO();
+    if (!borrador.fecha || borrador.fecha > hoy) {
+      borrador.fecha = hoy;
+      guardarBorrador(borrador);
+    }
+
     const inpFecha = el("input", {
       type: "date",
       className: "campo",
-      value: borrador.fecha || fechaLocalISO(),
+      max: hoy,
+      value: borrador.fecha,
       onInput: (e) => {
         borrador.fecha = e.target.value;
         guardarBorrador(borrador);
@@ -812,7 +824,7 @@ export function render(contenedor) {
         el(
           "div",
           { className: "grupo-campo", style: "margin-bottom:0;margin-top:6px;" },
-          el("label", {}, "Nuevo precio de venta (opcional, $)"),
+          etiquetaParaCampo(el("label", {}, "Nuevo precio de venta (opcional, $)"), inpNuevoVenta),
           inpNuevoVenta,
           previsualizacionNuevoPrecio
         )
@@ -832,7 +844,7 @@ export function render(contenedor) {
       const bloqueCantidad = el(
         "div",
         { className: "grupo-campo", style: "margin-bottom:8px;" },
-        el("label", {}, etiquetaCantidad),
+        etiquetaParaCampo(el("label", {}, etiquetaCantidad), inpBultos),
         el(
           "div",
           { className: "ficha-cantidad-fila" },
@@ -867,21 +879,21 @@ export function render(contenedor) {
             el(
               "div",
               { className: "grupo-campo", style: "margin-bottom:8px;" },
-              el("label", {}, esKilo ? "Kg por saco" : "Unidades por bulto"),
+              etiquetaParaCampo(el("label", {}, esKilo ? "Kg por saco" : "Unidades por bulto"), inpUnidades),
               inpUnidades,
               lblEquivalencia
             ),
             el(
               "div",
               { className: "grupo-campo", style: "margin-bottom:8px;" },
-              el("label", {}, etiquetaPrecio),
+              etiquetaParaCampo(el("label", {}, etiquetaPrecio), inpPrecioBulto),
               inpPrecioBulto
             )
           )
         : el(
             "div",
             { className: "grupo-campo", style: "margin-bottom:8px;" },
-            el("label", {}, etiquetaPrecio),
+            etiquetaParaCampo(el("label", {}, etiquetaPrecio), inpPrecioBulto),
             inpPrecioBulto,
             el(
               "button",
@@ -1049,7 +1061,14 @@ export function render(contenedor) {
             guardando = true;
             try {
               const proveedor = inpProveedor.value.trim();
-              const fechaStr = inpFecha.value || fechaLocalISO();
+              const hoyActual = fechaLocalISO();
+              const fechaStr = inpFecha.value || hoyActual;
+              if (fechaStr > hoyActual) {
+                bloqueMasDatos.open = true;
+                toast("La fecha de la compra no puede ser futura", "aviso");
+                inpFecha.focus();
+                return;
+              }
               if (!borrador.lineas || borrador.lineas.length === 0) {
                 toast("Agrega al menos un producto a la compra", "aviso");
                 return;
@@ -1244,17 +1263,18 @@ export function render(contenedor) {
         "div",
         { className: "form-plegable-cuerpo" },
         datalistProveedores,
-        el("div", { className: "grupo-campo" }, el("label", {}, "Proveedor"), inpProveedor),
-        el("div", { className: "grupo-campo" }, el("label", {}, "Fecha"), inpFecha),
-        el("div", { className: "grupo-campo" }, el("label", {}, "N° de boleta o factura"), inpDocumento),
-        el("div", { className: "grupo-campo" }, el("label", {}, "Costo de envío ($)"), inpFlete)
+        grupoCampo("Proveedor", inpProveedor),
+        grupoCampo("Fecha", inpFecha),
+        grupoCampo("N° de boleta o factura", inpDocumento),
+        grupoCampo("Costo de envío ($)", inpFlete)
       )
     );
 
     const tarjetaBuscador = el(
       "div",
       { className: "tarjeta" },
-      el("label", { style: "font-weight:700;display:block;margin-bottom:6px;" }, "Agregar productos"),
+      // No es etiqueta de un campo: el buscador ya tiene su propio nombre accesible.
+      el("div", { style: "font-weight:700;display:block;margin-bottom:6px;" }, "Agregar productos"),
       buscadorRef,
       el(
         "div",
@@ -1290,6 +1310,7 @@ export function render(contenedor) {
 
   return {
     destruir() {
+      destruido = true;
       // Nada que desuscribir por ahora.
     }
   };
