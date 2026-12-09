@@ -23,11 +23,13 @@ const ARCHIVOS = [
   "./js/fotos.js",
   "./js/precios.js",
   "./js/respaldo.js",
+  "./js/resumen-calculos.js",
   "./js/semilla.js",
   "./js/ui.js",
   "./js/modulos/vender.js",
   "./js/modulos/productos.js",
   "./js/modulos/compras.js",
+  "./js/modulos/resumen.js",
   "./js/modulos/ajustes.js",
   "./datos/productos-iniciales.json"
 ];

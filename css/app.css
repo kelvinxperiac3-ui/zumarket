@@ -208,7 +208,7 @@ input[type="checkbox"] {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   min-height: calc(var(--nav-alto) + env(safe-area-inset-bottom, 0px));
   padding: 0 max(6px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(6px, env(safe-area-inset-left, 0px));
   background: rgba(249, 249, 249, 0.94);
@@ -2025,4 +2025,274 @@ button.toast {
 .detalle-compra-item:last-child {
   padding-bottom: 0;
   border-bottom: none;
+}
+
+/* Resumen (v2.17.0) */
+.resumen-periodo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.resumen-pastillas {
+  display: flex;
+  gap: 6px;
+}
+
+.resumen-pastilla {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: var(--superficie-suave);
+  color: var(--texto);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.resumen-pastilla.activo {
+  background: var(--primario);
+  color: var(--sobre-primario);
+}
+
+.resumen-pastillas-criterio .resumen-pastilla {
+  padding: 6px 6px;
+  font-size: 0.8rem;
+}
+
+.resumen-nav-periodo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resumen-flecha {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: var(--superficie-suave);
+  color: var(--texto);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.resumen-flecha:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.resumen-etiqueta-periodo {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resumen-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.resumen-tarjeta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 76px;
+  padding: 10px;
+}
+
+.resumen-tarjeta .valor {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.resumen-variacion {
+  margin-top: 2px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+
+.resumen-variacion.sube {
+  color: var(--exito-texto);
+}
+
+.resumen-variacion.baja {
+  color: var(--peligro-texto);
+}
+
+.resumen-grafico {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px 10px;
+  background: var(--superficie);
+  border-radius: 12px;
+  margin-bottom: 4px;
+}
+
+.resumen-barras {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+}
+
+.resumen-barra-columna {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.resumen-barra {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--primario);
+}
+
+.resumen-barra-vacia {
+  background: var(--superficie-suave);
+}
+
+.resumen-eje {
+  display: flex;
+  gap: 2px;
+}
+
+.resumen-eje-dia {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 0.58rem;
+  color: var(--texto-suave);
+}
+
+.resumen-grafico-pie {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  text-align: center;
+}
+
+.resumen-vacio {
+  margin: 4px 0 14px;
+  padding: 18px 14px;
+  border-radius: 12px;
+  background: var(--superficie);
+  color: var(--texto-suave);
+  text-align: center;
+  font-weight: 600;
+}
+
+.resumen-ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resumen-fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--superficie);
+}
+
+.resumen-pos {
+  flex: 0 0 24px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--primario-texto);
+}
+
+.resumen-fila-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.resumen-fila-nombre {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.resumen-fila-detalle {
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+}
+
+.resumen-plegable {
+  border-radius: 12px;
+  background: var(--superficie);
+  margin-top: 4px;
+}
+
+.resumen-plegable > summary {
+  min-height: 44px;
+  padding: 12px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.resumen-lista-sin-movimiento {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.resumen-lista-sin-movimiento li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.resumen-sin-movimiento-stock {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+}
+
+.resumen-todo-vendido {
+  margin: 4px 0 14px;
+  font-size: 0.9rem;
+  color: var(--texto-suave);
+}
+
+@media (max-width: 360px) {
+  .nav-btn {
+    font-size: 0.72rem;
+  }
+
+  .nav-btn .icono {
+    padding: 3px 8px;
+  }
+
+  .resumen-pastillas-criterio .resumen-pastilla {
+    font-size: 0.75rem;
+    padding: 6px 4px;
+  }
 }

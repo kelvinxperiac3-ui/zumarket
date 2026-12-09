@@ -5,6 +5,7 @@ import { limpiar, toast } from "./ui.js";
 import { render as renderVender } from "./modulos/vender.js";
 import { render as renderProductos } from "./modulos/productos.js";
 import { render as renderCompras } from "./modulos/compras.js";
+import { render as renderResumen } from "./modulos/resumen.js";
 import { render as renderAjustes } from "./modulos/ajustes.js";
 
 const RUTAS = {
@@ -12,6 +13,7 @@ const RUTAS = {
   carrito: renderVender,
   productos: renderProductos,
   compras: renderCompras,
+  resumen: renderResumen,
   ajustes: renderAjustes
 };
 
@@ -32,6 +34,7 @@ const TITULOS = {
   vender: "Vender",
   productos: "Productos",
   compras: "Compras",
+  resumen: "Resumen",
   ajustes: "Ajustes"
 };
 
