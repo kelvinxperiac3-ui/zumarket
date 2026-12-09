@@ -776,6 +776,10 @@ input::placeholder {
   padding: 24px 12px;
 }
 
+.cuadricula-venta.lista-sin-caja {
+  background: transparent;
+}
+
 .tarjeta-venta {
   position: relative;
   display: grid;
@@ -1728,8 +1732,8 @@ button.toast {
 /* Caja de hoy y aviso de respaldo */
 .caja-top-barra {
   margin: 0 0 12px;
-  padding: 12px 8px 12px 14px;
-  min-height: 0;
+  padding: 2px 6px 2px 14px;
+  min-height: 48px;
   height: auto;
   max-height: none;
   display: flex;
@@ -1743,12 +1747,12 @@ button.toast {
 .btn-caja-hoy {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
+  min-height: 44px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 0;
   background: transparent;
   border: none;
@@ -1774,10 +1778,10 @@ button.toast {
 }
 
 .caja-hoy-total {
-  font-size: 1.55rem;
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -0.5px;
+  letter-spacing: 0;
   white-space: nowrap;
   color: var(--texto);
 }

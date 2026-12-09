@@ -667,10 +667,10 @@ export const LIMITE_LISTA = 50;
  * @param {number} mostrados
  * @param {() => void} alExpandir
  */
-export function agregarVerMasSiFalta(contenedor, total, mostrados, alExpandir) {
+export function agregarVerMasSiFalta(contenedor, total, mostrados, alExpandir, porPagina = LIMITE_LISTA) {
   const restantes = total - mostrados;
   if (restantes <= 0) return;
-  const siguientes = Math.min(LIMITE_LISTA, restantes);
+  const siguientes = Math.min(porPagina, restantes);
   contenedor.append(
     el(
       "button",

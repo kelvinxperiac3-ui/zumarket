@@ -27,7 +27,6 @@ import {
   totalesVenta
 } from "../precios.js";
 import {
-  activarDesvanecidoHorizontal,
   actualizarVistaPreviaMargen,
   agregarVerMasSiFalta,
   atraparFocoEnCaja,
@@ -46,7 +45,6 @@ import {
   formatoFechaHora,
   formatoHora,
   grupoCampo,
-  LIMITE_LISTA,
   limpiar,
   montosRapidosEfectivo,
   mostrarErrorCarga,
@@ -66,6 +64,48 @@ function textoDesgloseClaro(texto) {
 }
 
 const CLAVE_OCULTAR_CAJA = "zumarket-ocultar-caja";
+const RESULTADOS_POR_PAGINA = 8;
+
+function normalizarSinTildes(texto) {
+  return String(texto ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Devuelve el nombre como nodos de texto, con la parte que coincide con la búsqueda
+ * dentro de <strong>. Solo resalta si el texto aparece tal cual, ignorando mayúsculas
+ * y tildes; si la búsqueda tiene faltas, devuelve el nombre sin negrita.
+ */
+function nombreResaltado(nombre, consulta) {
+  const texto = String(nombre ?? "");
+  const buscado = normalizarSinTildes(String(consulta ?? "").trim());
+  if (!buscado) return [document.createTextNode(texto)];
+
+  let normalizado = "";
+  const mapa = [];
+  let desplazamiento = 0;
+  for (const caracter of texto) {
+    const pieza = normalizarSinTildes(caracter);
+    for (let i = 0; i < pieza.length; i++) {
+      mapa.push({ inicio: desplazamiento, fin: desplazamiento + caracter.length });
+    }
+    normalizado += pieza;
+    desplazamiento += caracter.length;
+  }
+
+  const posicion = normalizado.indexOf(buscado);
+  if (posicion < 0) return [document.createTextNode(texto)];
+
+  const inicio = mapa[posicion].inicio;
+  const fin = mapa[posicion + buscado.length - 1].fin;
+  return [
+    document.createTextNode(texto.slice(0, inicio)),
+    el("strong", {}, texto.slice(inicio, fin)),
+    document.createTextNode(texto.slice(fin))
+  ];
+}
 
 function leerCajaOculta() {
   try {
@@ -664,8 +704,7 @@ export function render(contenedor, opciones = {}) {
   let ventasHoy = [];
   let totalVentasBD = 0;
   let busqueda = "";
-  let categoriaActiva = "Todos";
-  let limiteVisible = LIMITE_LISTA;
+  let limiteVisible = RESULTADOS_POR_PAGINA;
   let procesandoVenta = false;
   let procesandoAnulacion = false;
   let carritoRestaurado = false;
@@ -684,18 +723,17 @@ export function render(contenedor, opciones = {}) {
       valor: busqueda,
       onInput: (texto) => {
         busqueda = texto;
-        limiteVisible = LIMITE_LISTA;
+        limiteVisible = RESULTADOS_POR_PAGINA;
         renderLista();
       }
     })
   );
 
-  const zonaChips = el("div", { className: "filtros-fila vender-chips", hidden: true });
   const zonaLista = el("div", { className: "cuadricula-venta" });
   const zonaBarraCarrito = el("div", {});
   const zonaVistaCarrito = el("div", {});
 
-  contenedor.append(zonaCajaTop, zonaBuscador, zonaChips, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
+  contenedor.append(zonaCajaTop, zonaBuscador, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
 
   async function renderAvisoRespaldo() {
     limpiar(zonaAvisoRespaldo);
@@ -790,7 +828,7 @@ export function render(contenedor, opciones = {}) {
       vistaActiva = "vender";
       mostrarErrorCarga(contenedor, () => {
         limpiar(contenedor);
-        contenedor.append(zonaCajaTop, zonaBuscador, zonaChips, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
+        contenedor.append(zonaCajaTop, zonaBuscador, zonaAvisoRespaldo, zonaLista, zonaBarraCarrito, zonaVistaCarrito);
         vistaActiva = window.location.hash === "#carrito" ? "carrito" : "vender";
         cargarDatos();
       });
@@ -1330,46 +1368,26 @@ export function render(contenedor, opciones = {}) {
     cargarDia();
   }
 
-  function renderChips() {
-    limpiar(zonaChips);
-    const categorias = [...new Set(productos.map((p) => (p.categoria || "Aseo").trim()).filter(Boolean))];
-    if (categorias.length < 2) {
-      categoriaActiva = "Todos";
-      zonaChips.hidden = true;
+  function renderLista() {
+    limpiar(zonaLista);
+    zonaLista.classList.remove("lista-sin-caja");
+    const consulta = busqueda.trim();
+
+    if (!consulta) {
+      if (productos.length === 0) {
+        zonaLista.append(el("div", { className: "vacio" }, "No hay productos que coincidan."));
+      } else {
+        zonaLista.classList.add("lista-sin-caja");
+        zonaLista.append(el("div", { className: "vacio" }, "Escribe para buscar un producto"));
+      }
       return;
     }
 
-    if (categoriaActiva !== "Todos" && !categorias.includes(categoriaActiva)) {
-      categoriaActiva = "Todos";
-    }
-    zonaChips.hidden = false;
-    for (const cat of ["Todos", ...categorias]) {
-      zonaChips.append(
-        el(
-          "button",
-          {
-            type: "button",
-            className: `chip-filtro${categoriaActiva === cat ? " activo" : ""}`,
-            onClick: () => {
-              categoriaActiva = cat;
-              limiteVisible = LIMITE_LISTA;
-              renderChips();
-              renderLista();
-            }
-          },
-          cat
-        )
-      );
-    }
-    activarDesvanecidoHorizontal(zonaChips);
-  }
-
-  function renderLista() {
-    limpiar(zonaLista);
-    const filtrados = filtrarProductosVenta(productos, categoriaActiva, busqueda);
+    const filtrados = filtrarProductosVenta(productos, "Todos", busqueda);
 
     if (filtrados.length === 0) {
-      zonaLista.append(el("div", { className: "vacio" }, "No hay productos que coincidan."));
+      zonaLista.classList.add("lista-sin-caja");
+      zonaLista.append(el("div", { className: "vacio" }, `No encontré "${consulta}"`));
       return;
     }
 
@@ -1414,7 +1432,7 @@ export function render(contenedor, opciones = {}) {
             className: "tarjeta-venta-abrir",
             onClick: () => agregarAlCarrito(prod)
           },
-          el("span", { className: "tarjeta-venta-nombre" }, nombreCompleto)
+          el("span", { className: "tarjeta-venta-nombre" }, nombreResaltado(nombreCompleto, busqueda))
         ),
         el("div", { className: `tarjeta-venta-stock ${claseStock}` }, textoStock),
         etiquetas,
@@ -1441,10 +1459,16 @@ export function render(contenedor, opciones = {}) {
       zonaLista.append(tarjeta);
     }
 
-    agregarVerMasSiFalta(zonaLista, filtrados.length, visibles.length, () => {
-      limiteVisible += LIMITE_LISTA;
-      renderLista();
-    });
+    agregarVerMasSiFalta(
+      zonaLista,
+      filtrados.length,
+      visibles.length,
+      () => {
+        limiteVisible += RESULTADOS_POR_PAGINA;
+        renderLista();
+      },
+      RESULTADOS_POR_PAGINA
+    );
   }
 
   function renderBarraCarrito(animar = false) {
@@ -1764,12 +1788,8 @@ export function render(contenedor, opciones = {}) {
         onClick: abrirModalCaja
       },
       el("span", { className: "caja-hoy-etiqueta" }, "Caja de hoy"),
-      el(
-        "span",
-        { className: "caja-hoy-der" },
-        el("strong", { className: "caja-hoy-total" }, textoTotalCaja(t.total, cajaOculta)),
-        el("span", { className: "caja-hoy-flecha", "aria-hidden": "true" }, "›")
-      )
+      el("strong", { className: "caja-hoy-total" }, textoTotalCaja(t.total, cajaOculta)),
+      el("span", { className: "caja-hoy-flecha", "aria-hidden": "true" }, "›")
     );
 
     const btnOjo = el(
@@ -1795,7 +1815,6 @@ export function render(contenedor, opciones = {}) {
 
   function renderTodo() {
     renderCajaTop();
-    renderChips();
     renderLista();
     renderBarraCarrito();
     renderVistaCarrito();
